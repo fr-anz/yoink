@@ -10,7 +10,7 @@ Local-first MV3 browser extension (WXT + React + TS). Product and build plan: `d
 ## Build & run
 
 - `bun install` also runs `wxt prepare`, which generates `.wxt/` (the root `tsconfig.json` extends `.wxt/tsconfig.json`). Rerun `bunx wxt prepare` after adding/removing entrypoints so typed `runtime.getURL` paths stay current.
-- `bun run dev` / `bun run dev:firefox`: WXT dev mode with HMR. `bun run build` / `bun run build:firefox`: production builds in `.output/`. `bun run zip`: store package.
+- `bun run dev` / `bun run dev:firefox`: WXT dev mode with HMR. It opens a browser through the `web-ext` dev dependency; without that package, WXT silently prints "Load … manually" instead. To use a browser other than Chrome or Chromium (e.g. Brave), create a gitignored `web-ext.config.ts` containing `defineWebExtConfig({ binaries: { chrome: "/usr/bin/brave-origin" } })`. `bun run build` / `bun run build:firefox`: production builds in `.output/`. `bun run zip`: store package.
 - E2E: `bun run e2e` (headless) / `bun run e2e:headed` builds the extension and loads `.output/chrome-mv3` into Playwright's Chromium (`bunx playwright install chromium` once). Suite: `e2e/extension.e2e.ts` (dock, side panel, dashboard/categories/rules/trash), local test site in `e2e/fixtures.ts`, screenshots in `e2e/artifacts/` (gitignored). Not part of `bun check`. Don't call `page.screenshot()` mid-drag except on the last drag of a run: it breaks Playwright's drag state for the next drag.
 - WXT auto-imports are off (`imports: false`): import `browser`, `defineBackground`, `createShadowRootUi`, etc. explicitly from `wxt/...`.
 

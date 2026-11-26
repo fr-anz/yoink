@@ -35,3 +35,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 # Finder (MacOS) folder config
 .DS_Store
 e2e/artifacts
+
+# machine-local dev browser config (see AGENTS.md)
+web-ext.config.ts
