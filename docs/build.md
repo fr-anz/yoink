@@ -133,48 +133,48 @@ flowchart LR
 ### Tasks
 
 #### 2.1 Live-DOM Social Post Extractors & Metadata Enrichment
-- [ ] Build modular DOM extractors in `lib/extractors/`:
+- [x] Build modular DOM extractors in `lib/extractors/`:
   - `x.ts` (X/Twitter `<article>` author, `@handle`, text, timestamp, attached images, permalink).
   - `reddit.ts` (`shreddit-post` / classic post title, subreddit, author, body, media).
   - `bluesky.ts`, `instagram.ts`, `threads.ts`, `linkedin.ts`, `hackernews.ts`.
   - `video.ts` (YouTube/Vimeo/TikTok/Twitch/Loom channel, title, thumbnail, `?t=` timestamp).
-- [ ] Add `lib/extractors/quote.ts` to build Chrome Text Fragment deep links (`url#:~:text=...`).
-- [ ] Add background metadata enricher (`lib/extractors/og.ts`) for unvisited dragged links (`<title>`, Open Graph description/image, favicon cached locally as blob) with graceful fallback.
-- [ ] Sanitize any captured HTML excerpts with **DOMPurify** before storing/rendering.
+- [x] Add `lib/extractors/quote.ts` to build Chrome Text Fragment deep links (`url#:~:text=...`).
+- [x] Add background metadata enricher (`lib/extractors/og.ts`) for unvisited dragged links (`<title>`, Open Graph description/image, favicon cached locally as blob) with graceful fallback.
+- [x] ~~Sanitize any captured HTML excerpts with **DOMPurify**~~: no HTML is stored or rendered. Extractors keep plain text only (`readableText` in `lib/extractors/dom.ts`), dragged `text/html` is parsed in an inert `DOMParser` document, and React escapes all output, so the app has no HTML sink and does not need DOMPurify.
 
 #### 2.2 Full-Tab Library Dashboard (`entrypoints/dashboard/`)
-- [ ] Add "Open Full Library" button in Side Panel opening `chrome-extension://.../dashboard.html`.
-- [ ] Build left navigation sidebar:
+- [x] Add "Open Full Library" button in Side Panel opening `chrome-extension://.../dashboard.html`.
+- [x] Build left navigation sidebar:
   - **Smart Views:** `All`, `Inbox (Uncategorized)`, `Pinned`, `Images`, `Posts`, `Links`, `Videos`, `Quotes`, `Trash` (with live counts).
   - **My Categories:** User-created categories list with drag-to-reorder + `+ New Category` button.
-- [ ] Build Dashboard top bar: secondary type filter chips (enabling e.g. *"Images inside UI Inspo"*), sort selector (`Newest`, `Oldest`, `Title`), and layout switcher (`Masonry` / `Grid` / `List`).
+- [x] Build Dashboard top bar: secondary type filter chips (enabling e.g. *"Images inside UI Inspo"*), sort selector (`Newest`, `Oldest`, `Title`), and layout switcher (`Masonry` / `Grid` / `List`).
 
 #### 2.3 Adaptive Virtualized Views & Native Per-Type Cards
-- [ ] Build `components/cards/`:
+- [x] Build `components/cards/`:
   - `ImageCard.tsx` — borderless aspect-ratio image (SVG safely rendered via `<img>`), hover overlay (*Copy Image*, *Open Source*, *Assign Category*, *Pin*).
   - `PostCard.tsx` — platform badge, author/avatar, clean post text, local multi-image attachment strip, permalink.
   - `LinkCard.tsx` & `VideoCard.tsx` — local favicon, domain badge, OG/video thumbnail, title, snippet.
   - `QuoteCard.tsx` — editorial typography card with source attribution and deep-link button.
-- [ ] Build virtualized view containers (`components/views/`) using `@tanstack/react-virtual`:
+- [x] Build virtualized view containers (`components/views/`) using `@tanstack/react-virtual`:
   - Auto-default to **Masonry** for `Images` and `All`, **Rich Card Grid** for `Posts`/`Quotes`, and **Compact Cards/List** for `Links`/`Videos` (respecting `category.defaultLayout` for custom categories).
 
 #### 2.4 Item Detail / Lightbox Modal (`components/ItemDetailModal.tsx`)
-- [ ] Full-resolution local image preview with zoom toggle (loads `primaryMediaHash` on demand instead of thumbnail).
-- [ ] Multi-image gallery support for saved Posts.
-- [ ] Inline editing for `title`, `userNotes`, `categoryIds`, and manual **Type Override** (`typeOverriddenByUser = true`).
-- [ ] Quick actions: *Copy Image* (`navigator.clipboard.write`), *Download Original*, *Copy URL*, *Open Source*, *Pin*, and *Move to Trash*.
-- [ ] Implement Trash view with **Restore** and **Delete Permanently** (decrementing `MediaBlob.refCount` and deleting unreferenced blobs).
+- [x] Full-resolution local image preview with zoom toggle (loads `primaryMediaHash` on demand instead of thumbnail).
+- [x] Multi-image gallery support for saved Posts.
+- [x] Inline editing for `title`, `userNotes`, `categoryIds`, and manual **Type Override** (`typeOverriddenByUser = true`).
+- [x] Quick actions: *Copy Image* (`navigator.clipboard.write`), *Download Original*, *Copy URL*, *Open Source*, *Pin*, and *Move to Trash*.
+- [x] Implement Trash view with **Restore** and **Delete Permanently** (decrementing `MediaBlob.refCount` and deleting unreferenced blobs).
 
 #### 2.5 User-Created Categories CRUD & Dock/Menu Sync
-- [ ] Build `components/CategoryModal.tsx`: create/edit/delete categories (name, emoji/icon picker, color swatch, default layout, `pinnedToDropDock`).
-- [ ] Sync pinned categories (up to 5) to `chrome.storage.local` so changes immediately update both the **Floating Shadow DOM Dock** and the **Right-Click Context Menu** submenu.
-- [ ] Ensure deleting a category strips its ID from `item.categoryIds` without deleting any saved items.
+- [x] Build `components/CategoryModal.tsx`: create/edit/delete categories (name, emoji/icon picker, color swatch, default layout, `pinnedToDropDock`).
+- [x] Sync pinned categories (up to 5) to `chrome.storage.local` so changes immediately update both the **Floating Shadow DOM Dock** and the **Right-Click Context Menu** submenu.
+- [x] Ensure deleting a category strips its ID from `item.categoryIds` without deleting any saved items.
 
 #### 2.6 User-Defined Auto-Filter Rules Engine (`lib/rules/engine.ts`)
-- [ ] Implement pure rule evaluator supporting `Match ALL` / `Match ANY` across `type`, `domain`, `url`, `title`, `text`, `platform` with operators `equals`, `contains`, `startsWith`, and safe `regex` (guarded against invalid patterns).
-- [ ] Hook rule evaluation into `background.ts` capture pipeline so newly dropped items auto-assign to matching custom categories.
-- [ ] Build Rule Builder UI inside `CategoryModal.tsx` with live preview count (`Matches 14 existing items`) and 1-click **"Apply to existing items"** action.
-- [ ] Write `bun test` unit tests covering rule combinations, invalid regex handling, and retroactive matching.
+- [x] Implement pure rule evaluator supporting `Match ALL` / `Match ANY` across `type`, `domain`, `url`, `title`, `text`, `platform` with operators `equals`, `contains`, `startsWith`, and safe `regex` (guarded against invalid patterns).
+- [x] Hook rule evaluation into `background.ts` capture pipeline so newly dropped items auto-assign to matching custom categories.
+- [x] Build Rule Builder UI inside `CategoryModal.tsx` with live preview count (`Matches 14 existing items`) and 1-click **"Apply to existing items"** action.
+- [x] Write `bun test` unit tests covering rule combinations, invalid regex handling, and retroactive matching.
 
 ### Sprint 2 Verification (Definition of Done)
 - Dragging/right-clicking a post on X, Reddit, Bluesky, or HN saves author, text, permalink, and local images cleanly without "Blocked" or cookie-banner artifacts.

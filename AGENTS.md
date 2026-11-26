@@ -11,7 +11,7 @@ Local-first MV3 browser extension (WXT + React + TS). Product and build plan: `d
 
 - `bun install` also runs `wxt prepare`, which generates `.wxt/` (the root `tsconfig.json` extends `.wxt/tsconfig.json`). Rerun `bunx wxt prepare` after adding/removing entrypoints so typed `runtime.getURL` paths stay current.
 - `bun run dev` / `bun run dev:firefox`: WXT dev mode with HMR. `bun run build` / `bun run build:firefox`: production builds in `.output/`. `bun run zip`: store package.
-- E2E: `bun run e2e` (headless) / `bun run e2e:headed` builds the extension and loads `.output/chrome-mv3` into Playwright's Chromium (`bunx playwright install chromium` once). Suite: `e2e/extension.e2e.ts`, local test site in `e2e/fixtures.ts`, screenshots in `e2e/artifacts/` (gitignored). Not part of `bun check`. Don't call `page.screenshot()` mid-drag except on the last drag of a run: it breaks Playwright's drag state for the next drag.
+- E2E: `bun run e2e` (headless) / `bun run e2e:headed` builds the extension and loads `.output/chrome-mv3` into Playwright's Chromium (`bunx playwright install chromium` once). Suite: `e2e/extension.e2e.ts` (dock, side panel, dashboard/categories/rules/trash), local test site in `e2e/fixtures.ts`, screenshots in `e2e/artifacts/` (gitignored). Not part of `bun check`. Don't call `page.screenshot()` mid-drag except on the last drag of a run: it breaks Playwright's drag state for the next drag.
 - WXT auto-imports are off (`imports: false`): import `browser`, `defineBackground`, `createShadowRootUi`, etc. explicitly from `wxt/...`.
 
 ## Code layout & conventions
@@ -22,6 +22,9 @@ Local-first MV3 browser extension (WXT + React + TS). Product and build plan: `d
 - Messages between contexts are typed in `lib/messages.ts` (`MessageMap`). Payloads must stay JSON-serializable (images cross as `data:` URLs).
 - The floating dock uses plain CSS (`entrypoints/content/dock.css`), not Tailwind: it ships on every page, and Tailwind v4 `@property` utilities do not work inside a shadow root. Extension pages use Tailwind via `assets/tailwind.css`.
 - Test env (`bunfig.toml` → `tests/setup.ts`): `fake-indexeddb` plus WXT's `fakeBrowser` installed as `globalThis.chrome`/`browser`. Call `fakeBrowser.reset()` in `beforeEach` when a test touches extension storage.
+- DOM tests (live-DOM extractors): render fixtures in a local `new Window({ url })` from `happy-dom`. Do not register DOM globals. Extractor code must not use global DOM constructors (`instanceof HTMLElement`): check `tagName`/`nodeType` instead (see `lib/extractors/dom.ts`).
+- MV3 service workers have no `DOMParser`, so background-side HTML parsing (Open Graph, `lib/extractors/og.ts`) is regex-based and reads `<head>` only. Stored content is plain text. Never render captured HTML.
+- Shared UI lives in `components/` (cards, virtualized views, modals) and `hooks/` (`useCapture`, `useBlobUrl`), and both the Side Panel and the Dashboard use it. After any category mutation, call `syncDockCategories(db)` (`lib/categories.ts`): the dock and the "Save to Category" context menu read pinned categories from storage.
 
 ## Quality gate (CI == pre-commit)
 

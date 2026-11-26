@@ -1,0 +1,213 @@
+import { useLiveQuery } from "dexie-react-hooks";
+import { FileText, Upload } from "lucide-react";
+import { useCallback, useMemo, useRef, useState, type DragEvent } from "react";
+
+import { smartIcon, smartLabel, Sidebar } from "./Sidebar";
+import { TopBar } from "./TopBar";
+import { CategoryModal } from "../../components/CategoryModal";
+import { ITEM_DRAG_TYPE, type CardContext } from "../../components/cards/CardActions";
+import { ItemDetailModal } from "../../components/ItemDetailModal";
+import { StatusBar } from "../../components/StatusBar";
+import { LibraryCanvas } from "../../components/views/VirtualViews";
+import { useCapture } from "../../hooks/useCapture";
+import { db, emptyTrash, libraryCounts, listCategories, queryLibrary } from "../../lib/db";
+import { snapshotDataTransfer } from "../../lib/drop";
+import { TYPE_LABELS } from "../../lib/labels";
+import { defaultLayoutFor, emptyCounts, type LibraryView, type SortOrder } from "../../lib/library";
+import type { CategoryLayout, ItemType, SavedItem, UserCategory } from "../../types/vault";
+
+const viewKey = (v: LibraryView) => `${v.kind}:${v.id}`;
+const NO_CATEGORIES: UserCategory[] = [];
+
+/** Item drags (cards) are internal moves, not new captures. */
+const isExternalDrag = (e: DragEvent) =>
+  !e.dataTransfer.types.some((t) => t === ITEM_DRAG_TYPE || t.startsWith("application/x-extdrop"));
+
+function emptyMessage(view: LibraryView, filtered: boolean): string {
+  if (filtered) return "No items match these filters.";
+  if (view.kind === "category")
+    return "Nothing here yet. Drag items onto this category in the sidebar, or drop content here.";
+  switch (view.id) {
+    case "all":
+      return "Nothing saved yet. Drag something from any page onto the dock, or drop it here.";
+    case "inbox":
+      return "Inbox zero: every item is filed into a category.";
+    case "pinned":
+      return "Pin items to keep them here.";
+    case "trash":
+      return "Trash is empty.";
+    default:
+      return `No ${TYPE_LABELS[view.id].toLowerCase()} saved yet.`;
+  }
+}
+
+export function App() {
+  const [view, setView] = useState<LibraryView>({ kind: "smart", id: "all" });
+  const [types, setTypes] = useState<ItemType[]>([]);
+  const [sort, setSort] = useState<SortOrder>("newest");
+  const [layouts, setLayouts] = useState<Record<string, CategoryLayout>>({});
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [categoryModal, setCategoryModal] = useState<{ category?: UserCategory } | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const { status, show, capture, undo, dismiss } = useCapture();
+
+  const key = viewKey(view);
+  const categories = useLiveQuery(() => listCategories(db), []) ?? NO_CATEGORIES;
+  const counts = useLiveQuery(() => libraryCounts(db), []) ?? emptyCounts();
+  const items = useLiveQuery(
+    () => queryLibrary(db, { view, types, sort }),
+    // `view` is a fresh object per click; key on its identity instead.
+    [key, types.join(), sort],
+  );
+
+  const category = view.kind === "category" ? categories.find((c) => c.id === view.id) : undefined;
+  const layout = layouts[key] ?? defaultLayoutFor(view, category?.defaultLayout);
+
+  const selectView = useCallback((next: LibraryView) => {
+    setView(next);
+    setTypes([]);
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, []);
+
+  const ctx = useMemo<CardContext>(
+    () => ({ categories, onOpen: (item: SavedItem) => setOpenId(item.id), notify: show }),
+    [categories, show],
+  );
+
+  const captureInto = (e: DragEvent, categoryId?: string) => {
+    void capture(snapshotDataTransfer(e.dataTransfer), "sidepanel", categoryId);
+  };
+
+  const title =
+    view.kind === "category" ? (
+      <>
+        <span>{category?.icon}</span>
+        <span className="truncate">{category?.name}</span>
+      </>
+    ) : (
+      (() => {
+        const Icon = smartIcon(view.id);
+        return (
+          <>
+            <Icon size={18} className="text-neutral-500" />
+            {smartLabel(view.id)}
+          </>
+        );
+      })()
+    );
+
+  return (
+    <div className="flex h-full">
+      <Sidebar
+        view={view}
+        onView={selectView}
+        counts={counts}
+        categories={categories}
+        onNewCategory={() => setCategoryModal({})}
+        onEditCategory={(c) => setCategoryModal({ category: c })}
+        onCaptureInto={captureInto}
+        notify={show}
+      />
+
+      <main className="flex min-w-0 flex-1 flex-col">
+        <TopBar
+          view={view}
+          title={title}
+          count={items?.length}
+          types={types}
+          onTypes={setTypes}
+          sort={sort}
+          onSort={setSort}
+          layout={layout}
+          onLayout={(l) => setLayouts((all) => ({ ...all, [key]: l }))}
+          onEditCategory={category ? () => setCategoryModal({ category }) : undefined}
+          onEmptyTrash={
+            view.kind === "smart" && view.id === "trash"
+              ? async () => {
+                  const n = await emptyTrash(db);
+                  show({
+                    text: `Deleted ${n} item${n === 1 ? "" : "s"} permanently`,
+                    tone: "info",
+                  });
+                }
+              : undefined
+          }
+        />
+
+        <div
+          ref={scrollRef}
+          className="relative min-h-0 flex-1 overflow-y-auto"
+          onDragOver={(e) => {
+            if (!isExternalDrag(e)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+            if (!dropping) setDropping(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+          }}
+          onDrop={(e) => {
+            if (!isExternalDrag(e)) return;
+            e.preventDefault();
+            setDropping(false);
+            captureInto(e, category?.id);
+          }}
+        >
+          {items === undefined ? null : items.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 px-6 py-24 text-center text-sm text-neutral-500">
+              <FileText size={28} className="opacity-50" />
+              {emptyMessage(view, types.length > 0)}
+            </div>
+          ) : (
+            <LibraryCanvas
+              key={`${key}:${layout}`}
+              layout={layout}
+              items={items}
+              scrollRef={scrollRef}
+              ctx={ctx}
+            />
+          )}
+          {dropping && (
+            <div className="pointer-events-none fixed inset-0 left-60 z-20 m-4 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-blue-500 bg-blue-50/80 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+              <Upload size={24} />
+              <p className="text-sm font-medium">
+                Drop to save{category ? ` into ${category.name}` : ""}
+              </p>
+            </div>
+          )}
+        </div>
+      </main>
+
+      {status && (
+        <div className="fixed bottom-4 left-1/2 z-[60] w-[min(28rem,calc(100%-2rem))] -translate-x-1/2">
+          <StatusBar status={status} onUndo={(id) => void undo(id)} onDismiss={dismiss} />
+        </div>
+      )}
+
+      {openId && items && (
+        <ItemDetailModal
+          itemId={openId}
+          siblings={items}
+          categories={categories}
+          onNavigate={(item) => setOpenId(item.id)}
+          onClose={() => setOpenId(null)}
+          notify={show}
+        />
+      )}
+
+      {categoryModal && (
+        <CategoryModal
+          category={categoryModal.category}
+          categories={categories}
+          onClose={() => setCategoryModal(null)}
+          onDeleted={(id) => {
+            if (view.kind === "category" && view.id === id)
+              selectView({ kind: "smart", id: "all" });
+          }}
+          notify={show}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,6 +1,6 @@
-import { takeDragContext } from "../../lib/dragContext";
-import { imageFiles, pickLargestFromSrcset } from "../../lib/extractors/drag";
-import type { CapturePayload } from "../../types/vault";
+import { takeDragContext } from "./dragContext";
+import { imageFiles, pickLargestFromSrcset } from "./extractors/drag";
+import type { CapturePayload } from "../types/vault";
 
 const noop = () => {};
 
