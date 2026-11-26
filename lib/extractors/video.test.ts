@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Window } from "happy-dom";
 
-import { extractVideo, parseTimestamp, videoInfoFromUrl } from "./video";
+import { extractVideo, parseTimestamp, videoDragUrl, videoInfoFromUrl } from "./video";
 
 test("parseTimestamp handles seconds, h/m/s and clock formats", () => {
   expect(parseTimestamp("90")).toBe(90);
@@ -43,4 +43,55 @@ test("extractVideo reads channel and title from a YouTube feed renderer", () => 
       window.document as unknown as Document,
     ),
   ).toMatchObject({ platform: "youtube", channelName: "Rick Astley", title: "Never Gonna" });
+});
+
+const dom = (url: string, html: string) => {
+  const window = new Window({ url });
+  window.document.body.innerHTML = html;
+  const doc = window.document as unknown as Document;
+  return { doc, video: doc.querySelector("video") as unknown as HTMLVideoElement };
+};
+
+test("videoDragUrl: a hover preview saves the video its link points to", () => {
+  const { doc, video } = dom(
+    "https://www.youtube.com/results?search_query=hi",
+    `<ytd-video-preview><a href="/watch?v=nYxC9j1Bnrw&pp=x"><div><video></video></div></a></ytd-video-preview>`,
+  );
+  expect(videoDragUrl(video, doc)).toBe("https://www.youtube.com/watch?v=nYxC9j1Bnrw&pp=x");
+});
+
+test("videoDragUrl: the playing video on a watch page saves the page at the current time", () => {
+  const { doc, video } = dom(
+    "https://www.youtube.com/watch?v=nYxC9j1Bnrw&list=PL1",
+    `<div id="movie_player"><video></video></div>`,
+  );
+  Object.defineProperty(video, "currentTime", { value: 83.7, configurable: true });
+  expect(videoDragUrl(video, doc)).toBe(
+    "https://www.youtube.com/watch?v=nYxC9j1Bnrw&list=PL1&t=83",
+  );
+  Object.defineProperty(video, "currentTime", { value: 0.4, configurable: true });
+  expect(videoDragUrl(video, doc)).toBe("https://www.youtube.com/watch?v=nYxC9j1Bnrw&list=PL1");
+});
+
+test("videoDragUrl: other platforms keep the page URL; non-video pages are ignored", () => {
+  const vimeo = dom("https://vimeo.com/76979871", "<video></video>");
+  expect(videoDragUrl(vimeo.video, vimeo.doc)).toBe("https://vimeo.com/76979871");
+  const blog = dom("https://blog.example.com/post", "<video></video>");
+  expect(videoDragUrl(blog.video, blog.doc)).toBeUndefined();
+});
+
+test("extractVideo finds the feed card of a preview that lives outside it", () => {
+  const { doc, video } = dom(
+    "https://www.youtube.com/results?search_query=hi",
+    `<ytd-video-renderer>
+       <a id="thumbnail" href="/watch?v=nYxC9j1Bnrw&pp=x"></a>
+       <a id="video-title">hi</a>
+       <ytd-channel-name><a href="/@billwurtz">bill wurtz</a></ytd-channel-name>
+     </ytd-video-renderer>
+     <ytd-video-preview><a href="/watch?v=nYxC9j1Bnrw&pp=x"><video></video></a></ytd-video-preview>`,
+  );
+  expect(extractVideo(video, "https://www.youtube.com/watch?v=nYxC9j1Bnrw", doc)).toMatchObject({
+    title: "hi",
+    channelName: "bill wurtz",
+  });
 });

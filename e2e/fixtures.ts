@@ -113,9 +113,13 @@ function pageHtml(port: number) {
   <img id="dup" src="/img/red-copy.png" alt="Same red, other URL">
   <img id="hotlink" src="http://127.0.0.1:${port}/protected/blue.png" alt="Protected blue">
   <a id="video" href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"><img src="/img/orange.png" alt="Video thumb"></a>
+  <!-- Like a YouTube hover preview: a playing <video> in a video link that cannot be dragged natively. -->
+  <a id="preview" href="https://www.youtube.com/watch?v=nYxC9j1Bnrw" draggable="false"><video id="previewvideo" draggable="false" muted style="display:block;width:240px;height:135px;background:#123"></video></a>
   <div id="kanban" draggable="true">Kanban card</div>
   <div id="droptarget">page drop zone</div>
   <script>
+    window.previewClicks = 0;
+    document.getElementById("preview").addEventListener("click", (e) => { e.preventDefault(); window.previewClicks++; });
     const zone = document.getElementById("droptarget");
     zone.addEventListener("dragover", (e) => e.preventDefault());
     zone.addEventListener("drop", (e) => e.preventDefault());

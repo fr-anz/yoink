@@ -259,6 +259,22 @@ describe("floating dock capture", () => {
     await toast("Removed");
     expect((await vault()).items).toHaveLength(before);
   });
+  test("a video that cannot be dragged natively is saved by press-and-drag onto the dock", async () => {
+    const before = (await vault()).items.length;
+    await dragToDock(page.locator("#previewvideo"));
+    await toast("Saved to Videos");
+    const saved = (await vault()).items.find((i) => i.url?.includes("nYxC9j1Bnrw"));
+    expect(saved).toMatchObject({ type: "video", videoMeta: { platform: "youtube" } });
+    expect((await vault()).items).toHaveLength(before + 1);
+    // Ending the drag does not also click the video; a plain click still does.
+    expect(
+      await page.evaluate(() => (window as unknown as { previewClicks: number }).previewClicks),
+    ).toBe(0);
+    await page.locator("#previewvideo").click();
+    expect(
+      await page.evaluate(() => (window as unknown as { previewClicks: number }).previewClicks),
+    ).toBe(1);
+  });
 });
 
 describe("dock conflict prevention", () => {

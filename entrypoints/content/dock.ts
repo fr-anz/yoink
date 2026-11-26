@@ -1,5 +1,6 @@
 import { icon } from "./icons";
 import { hasFiles, imageFiles, payloadFromDragTarget } from "../../lib/extractors/drag";
+import { videoDragUrl } from "../../lib/extractors/video";
 import { summarizeResults, type Notice } from "../../lib/labels";
 import { blobToDataUrl, MAX_IMAGE_BYTES, readImageInPage } from "../../lib/media/fetcher";
 import { sendMessage } from "../../lib/messages";
@@ -10,6 +11,8 @@ const QUICK_SAVE = "quick";
 const TOAST_MS = 5000;
 /** `dragover` fires every few hundred ms during any drag; silence means it ended unseen. */
 const DRAG_IDLE_MS = 1500;
+/** Movement after a press on a video that starts a pointer drag (smaller is a click). */
+const POINTER_DRAG_PX = 8;
 
 interface ActiveDrag {
   payload?: CapturePayload;
@@ -109,7 +112,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
           hint.textContent = s.hint;
           slot.append(hint);
         }
-        slot.addEventListener("drop", (e) => void onDrop(e, s.id));
+        slot.addEventListener("drop", (e) => onDrop(e, s.id));
         return slot;
       }),
     );
@@ -167,6 +170,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     clearTimeout(idleTimer);
     drag = null;
     setOpen(false);
+    endPointerDrag();
   };
   const bump = () => {
     if (!drag) return;
@@ -178,16 +182,101 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     setOpen(true);
     bump();
   };
-  const allowed = (e: DragEvent) =>
+  const allowed = (e: { altKey: boolean }) =>
     settings.dock.enabled &&
     !isDomainBlocked(win.location.hostname, settings.blocklist) &&
     (settings.dock.activation === "drag" || e.altKey);
+
+  // Video players (YouTube's included) cannot be dragged natively: Chrome starts no
+  // drag from them even when made `draggable`. So a press directly on a video
+  // (never on its controls, which sit above it) followed by a short move runs a
+  // pointer-driven drag onto the dock instead. A plain click still reaches the player.
+  let press: { x: number; y: number; video: Element } | null = null;
+  let pointerDragging = false;
+  let swallowUntil = 0;
+  let savedCursor = "";
+  const slotAt = (x: number, y: number) =>
+    [...(dock.children as HTMLCollectionOf<HTMLElement>)].find((slot) => {
+      const r = slot.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    })?.dataset.slot;
+  const endPointerDrag = () => {
+    press = null;
+    if (!pointerDragging) return;
+    pointerDragging = false;
+    doc.documentElement.style.cursor = savedCursor;
+    // The release must not also play/pause the video.
+    swallowUntil = Date.now() + 400;
+  };
+  const onPointerDown = (e: PointerEvent) => {
+    press = null;
+    const [hit] = e.composedPath();
+    const video = hit as Element | undefined;
+    if (e.button !== 0 || video?.tagName !== "VIDEO" || !allowed(e) || !videoDragUrl(video, doc))
+      return;
+    press = { x: e.clientX, y: e.clientY, video };
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    if (!press) return;
+    if (!pointerDragging) {
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < POINTER_DRAG_PX) return;
+      const found = payloadFromDragTarget(press.video, doc);
+      if (!found) {
+        press = null;
+        return;
+      }
+      pointerDragging = true;
+      savedCursor = doc.documentElement.style.cursor;
+      doc.documentElement.style.cursor = "grabbing";
+      begin({ ...found, files: false });
+      // No dragover keeps a pointer drag alive; it ends on release, cancel or Escape.
+      clearTimeout(idleTimer);
+      sendMessage({ type: "DRAG_CONTEXT", payload: found.payload }).catch(() => {});
+    }
+    e.preventDefault();
+    setHover(slotAt(e.clientX, e.clientY));
+  };
+  const onPointerUp = (e: PointerEvent) => {
+    if (!pointerDragging) {
+      press = null;
+      return;
+    }
+    const slot = slotAt(e.clientX, e.clientY);
+    const current = drag;
+    endPointerDrag();
+    e.stopPropagation();
+    if (slot && current) void save(slot, current, [], undefined);
+    else close();
+  };
+  const onPointerCancel = () => {
+    if (!pointerDragging) {
+      press = null;
+      return;
+    }
+    // A native drag may take over (its dragover keeps the dock open); otherwise it closes.
+    endPointerDrag();
+    bump();
+  };
+  /** Swallow the mouseup/click that ends a pointer drag so the player does not react. */
+  const swallowAfterDrag = (e: Event) => {
+    if (Date.now() > swallowUntil) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === "click") swallowUntil = 0;
+  };
 
   const onDragStart = (e: DragEvent) => {
     const path = e.composedPath();
     if (!allowed(e) || path.includes(host)) return;
     const found = payloadFromDragTarget(path[0], doc);
     if (!found) return;
+    // A dragged video carries no data of its own; give drops elsewhere (Side Panel, other apps) the URL.
+    const { linkUrl } = found.payload;
+    if (linkUrl && e.dataTransfer && !e.dataTransfer.types.includes("text/uri-list")) {
+      e.dataTransfer.setData("text/uri-list", linkUrl);
+      e.dataTransfer.setData("text/plain", linkUrl);
+    }
+    press = null;
     begin({ ...found, files: false });
     sendMessage({ type: "DRAG_CONTEXT", payload: found.payload }).catch(() => {});
   };
@@ -216,10 +305,8 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     if (!dock.contains(e.relatedTarget as Node | null)) setHover(undefined);
   });
 
-  async function onDrop(e: DragEvent, slot: string) {
+  function onDrop(e: DragEvent, slot: string) {
     e.preventDefault();
-    const categoryId = slot === QUICK_SAVE ? undefined : slot;
-    const categoryName = settings.pinnedDockCategories.find((c) => c.id === categoryId)?.name;
     // DataTransfer is only readable synchronously inside the drop event.
     const current = drag;
     const files = imageFiles(e.dataTransfer);
@@ -227,6 +314,18 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
       current?.payload || !e.dataTransfer
         ? undefined
         : payloadFromDataTransfer(e.dataTransfer, win);
+    void save(slot, current, files, fallback);
+  }
+
+  /** Save a finished drag (native drop or pointer release) into `slot`. */
+  async function save(
+    slot: string,
+    current: ActiveDrag | null,
+    files: File[],
+    fallback: CapturePayload | undefined,
+  ) {
+    const categoryId = slot === QUICK_SAVE ? undefined : slot;
+    const categoryName = settings.pinnedDockCategories.find((c) => c.id === categoryId)?.name;
     close();
 
     showToast({ text: "Saving…", tone: "busy" });
@@ -282,6 +381,12 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     // Bubble phase: runs after the dock's own drop handler has read the drag.
     ["drop", close, false],
     ["keydown", onKeyDown as EventListener, true],
+    ["pointerdown", onPointerDown as EventListener, true],
+    ["pointermove", onPointerMove as EventListener, true],
+    ["pointerup", onPointerUp as EventListener, true],
+    ["pointercancel", onPointerCancel, true],
+    ["mouseup", swallowAfterDrag, true],
+    ["click", swallowAfterDrag, true],
   ];
   for (const [type, fn, capture] of listeners) win.addEventListener(type, fn, capture);
 
@@ -290,6 +395,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     destroy() {
       for (const [type, fn, capture] of listeners) win.removeEventListener(type, fn, capture);
       unwatch();
+      endPointerDrag();
       clearTimeout(idleTimer);
       clearTimeout(toastTimer);
       root.remove();
