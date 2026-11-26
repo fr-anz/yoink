@@ -5,6 +5,7 @@ import { defineContentScript } from "wxt/utils/define-content-script";
 
 import { FloatingDock, pushToast } from "./FloatingDock";
 import "./dock.css";
+import { liveContext } from "../../lib/extractors/drag";
 import { readImageInPage } from "../../lib/media/fetcher";
 import { isMessage, type MessageResponse } from "../../lib/messages";
 
@@ -33,11 +34,27 @@ export default defineContentScript({
     });
     ui.mount();
 
+    // Remember what was right-clicked so "Save Post" can read the post around it.
+    let contextTarget: Element | undefined;
+    const onContextMenu = (e: MouseEvent) => {
+      const [target] = e.composedPath();
+      contextTarget = target instanceof Element ? target : undefined;
+    };
+    window.addEventListener("contextmenu", onContextMenu, true);
+    ctx.onInvalidated(() => window.removeEventListener("contextmenu", onContextMenu, true));
+
     browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (!isMessage(message)) return false;
       if (message.type === "SHOW_TOAST") {
         pushToast(message.result);
         sendResponse({ ok: true } satisfies MessageResponse<"SHOW_TOAST">);
+        return false;
+      }
+      if (message.type === "READ_CONTEXT") {
+        const context = contextTarget
+          ? liveContext(contextTarget, message.url ?? location.href)
+          : {};
+        sendResponse(context satisfies MessageResponse<"READ_CONTEXT">);
         return false;
       }
       if (message.type === "READ_IMAGE") {

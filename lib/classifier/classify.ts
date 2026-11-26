@@ -1,6 +1,8 @@
 import { looksLikeImageUrl, matchPostPlatform, matchVideoPlatform } from "./registry";
 import { canonicalizeUrl, domainOf, parseHttpUrl } from "./url";
-import type { CapturePayload, ItemType, SavedItem } from "../../types/vault";
+import { buildTextFragmentUrl } from "../extractors/quote";
+import { videoInfoFromUrl } from "../extractors/video";
+import type { CapturePayload, ExtractedPost, ItemType, SavedItem } from "../../types/vault";
 
 /** Item fields derived from a payload alone (no media bytes, ids or timestamps). */
 export type Classification = Pick<
@@ -18,6 +20,14 @@ export type Classification = Pick<
   /** Image to store locally: a `data:`/`blob:`/http(s) URL. Set only for `image`. */
   imageSource?: string;
   imageAlt?: string;
+  /** Remote media for non-image items, downloaded best-effort at capture time. */
+  remoteMedia?: {
+    /** Post attachments; the first also becomes the card thumbnail. */
+    attachments?: string[];
+    avatar?: string;
+    /** Preview image (e.g. a YouTube thumbnail); only its WebP thumbnail is kept. */
+    preview?: string;
+  };
 };
 
 const MAX_TITLE = 140;
@@ -28,6 +38,22 @@ function clean(text: string | undefined): string {
 
 function truncate(text: string, max = MAX_TITLE): string {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+/** Title used when nothing better is known: `host/path`. Enrichment replaces it. */
+export function fallbackTitle(url: URL): string {
+  return truncate(
+    `${url.hostname.replace(/^www\./, "")}${url.pathname === "/" ? "" : url.pathname}`,
+  );
+}
+
+/** Card title for a post: its headline, else "Author: first line of text". */
+function postTitle(post: ExtractedPost): string | undefined {
+  if (post.title) return truncate(clean(post.title));
+  const who = post.authorName ?? post.authorHandle;
+  const line = clean(post.bodyText.split("\n").find((l) => l.trim()));
+  if (!line) return who;
+  return truncate(who ? `${who}: ${line}` : line);
 }
 
 function fileNameFromUrl(url: URL | undefined): string {
@@ -93,7 +119,36 @@ export function classify(payload: CapturePayload): Classification | undefined {
       title: truncate(pageTitle || text),
       url: base.sourcePageUrl,
       domain: domainOf(page?.href),
-      quoteMeta: { text },
+      quoteMeta: { text, textFragmentUrl: buildTextFragmentUrl(base.sourcePageUrl, text) },
+    };
+  }
+
+  // A live-DOM post is used when the save targets the post itself: its
+  // permalink was dragged, or nothing more specific (Save Post / Save Page).
+  const post = payload.post;
+  const permalink = parseHttpUrl(post?.permalink);
+  if (
+    post &&
+    permalink &&
+    (!link || canonicalizeUrl(link.href) === canonicalizeUrl(permalink.href))
+  ) {
+    const url = canonicalizeUrl(permalink.href);
+    const platform = matchPostPlatform(permalink) ?? post.platform;
+    return {
+      ...base,
+      type: "post",
+      title: postTitle(post) || fallbackTitle(permalink),
+      url,
+      domain: domainOf(url),
+      postMeta: {
+        platform,
+        authorName: post.authorName,
+        authorHandle: post.authorHandle,
+        bodyText: post.bodyText,
+        publishedAt: post.publishedAt,
+        attachmentHashes: [],
+      },
+      remoteMedia: { attachments: post.imageUrls, avatar: post.avatarUrl },
     };
   }
 
@@ -103,12 +158,17 @@ export function classify(payload: CapturePayload): Classification | undefined {
   const url = canonicalizeUrl(target.href);
   const isPage = !link || (page !== undefined && canonicalizeUrl(page.href) === url);
   const linkText = clean(payload.linkText);
-  const title = truncate(
-    (linkText && linkText !== link?.href ? linkText : "") ||
-      (isPage ? pageTitle : undefined) ||
-      text ||
-      `${target.hostname.replace(/^www\./, "")}${target.pathname === "/" ? "" : target.pathname}`,
-  );
+  const videoPlatform = matchVideoPlatform(target);
+  const video = videoPlatform
+    ? { ...videoInfoFromUrl(target.href), ...payload.video, platform: videoPlatform }
+    : undefined;
+  const title =
+    truncate(
+      clean(video?.title) ||
+        (linkText && linkText !== link?.href ? linkText : "") ||
+        (isPage ? (pageTitle ?? "") : "") ||
+        text,
+    ) || fallbackTitle(target);
   const common = { ...base, title, url, domain: domainOf(url) };
 
   const postPlatform = matchPostPlatform(target);
@@ -120,8 +180,15 @@ export function classify(payload: CapturePayload): Classification | undefined {
     };
   }
 
-  const videoPlatform = matchVideoPlatform(target);
-  if (videoPlatform) return { ...common, type: "video", videoMeta: { platform: videoPlatform } };
+  if (video) {
+    const { channelName, timestampSeconds, thumbnailUrl } = video;
+    return {
+      ...common,
+      type: "video",
+      videoMeta: { platform: video.platform, channelName, timestampSeconds },
+      remoteMedia: thumbnailUrl ? { preview: thumbnailUrl } : undefined,
+    };
+  }
 
   return { ...common, type: "link" };
 }

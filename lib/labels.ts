@@ -38,8 +38,10 @@ export function summarizeResults(results: CaptureResult[], categoryName?: string
 /** One-line toast text for a capture result. */
 export function describeResult(result: CaptureResult, categoryName?: string): string {
   if (result.status === "error") return `Couldn't save: ${result.error}`;
-  const where = categoryName
-    ? `${TYPE_LABELS[result.item.type]} · ${categoryName}`
+  const auto = result.status === "saved" ? (result.autoCategories ?? []) : [];
+  const categories = [categoryName, ...auto].filter(Boolean).join(", ");
+  const where = categories
+    ? `${TYPE_LABELS[result.item.type]} · ${categories}`
     : TYPE_LABELS[result.item.type];
   return result.status === "saved" ? `Saved to ${where}` : `Already saved in ${where}`;
 }

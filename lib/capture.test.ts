@@ -134,3 +134,67 @@ test("undoCapture removes the item and its blobs", async () => {
   expect(await vault.items.count()).toBe(0);
   expect(await vault.blobs.count()).toBe(0);
 });
+
+test("posts download attachments and avatar locally; failed media is skipped", async () => {
+  const { vault, deps } = setup({
+    "https://pbs.twimg.com/media/A": pngBlob(1),
+    "https://pbs.twimg.com/media/B": pngBlob(2),
+    "https://pbs.twimg.com/avatar": pngBlob(3),
+  });
+  const result = await captureItem(
+    {
+      source: "dock",
+      pageUrl: "https://x.com/home",
+      post: {
+        platform: "x",
+        permalink: "https://x.com/jack/status/20",
+        authorHandle: "@jack",
+        avatarUrl: "https://pbs.twimg.com/avatar",
+        bodyText: "hello",
+        imageUrls: [
+          "https://pbs.twimg.com/media/A",
+          "https://pbs.twimg.com/media/gone",
+          "https://pbs.twimg.com/media/B",
+        ],
+      },
+    },
+    deps,
+  );
+  if (result.status !== "saved") throw new Error(JSON.stringify(result));
+  const { item } = result;
+  expect(item.type).toBe("post");
+  expect(item.postMeta?.attachmentHashes).toHaveLength(2);
+  expect(item.postMeta?.authorAvatarHash).toBeDefined();
+  expect(item.thumbnailHash).toBeDefined();
+  // 2 attachments + avatar + thumbnail of the first attachment
+  expect(await vault.blobs.count()).toBe(4);
+
+  expect(await undoCapture(vault, item.id)).toBe(true);
+  expect(await vault.blobs.count()).toBe(0);
+});
+
+test("auto-filter rules file new captures and report the category names", async () => {
+  const { vault, deps } = setup();
+  await vault.categories.add({
+    id: "gh",
+    name: "GitHub",
+    icon: "",
+    color: "",
+    defaultLayout: "list",
+    pinnedToDropDock: false,
+    sortOrder: 0,
+    createdAt: 1,
+    rules: {
+      match: "all",
+      conditions: [{ field: "domain", operator: "contains", value: "github.com" }],
+    },
+  });
+  const result = await captureItem(
+    { source: "dock", linkUrl: "https://github.com/a/b", targetCategoryId: "manual" },
+    deps,
+  );
+  expect(result).toMatchObject({ status: "saved", autoCategories: ["GitHub"] });
+  if (result.status === "saved") expect(result.item.categoryIds).toEqual(["manual", "gh"]);
+  const other = await captureItem({ source: "dock", linkUrl: "https://gitlab.com/a" }, deps);
+  expect(other).toMatchObject({ status: "saved", autoCategories: undefined });
+});

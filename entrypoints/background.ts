@@ -4,6 +4,9 @@ import { defineBackground } from "wxt/utils/define-background";
 import { captureItem, undoCapture, type CaptureDeps } from "../lib/capture";
 import { db, requestPersistentStorage } from "../lib/db";
 import { bufferDragContext } from "../lib/dragContext";
+import { enrichItem, type EnrichDeps } from "../lib/enrich";
+import { fetchPageMetadata } from "../lib/extractors/og";
+import { POST_PAGE_PATTERNS } from "../lib/extractors/posts";
 import { blobToDataUrl, fetchImageWithReferer, loadImageBlob } from "../lib/media/fetcher";
 import { makeThumbnail } from "../lib/media/thumbnail";
 import {
@@ -13,27 +16,55 @@ import {
   type MessageResponse,
   type MessageType,
 } from "../lib/messages";
-import type { CapturePayload } from "../types/vault";
+import { getSettings, watchSettings } from "../lib/settings";
+import type { CapturePayload, CaptureResult, DockCategory } from "../types/vault";
 
 const deps: CaptureDeps = { vault: db, loadImage: loadImageBlob, makeThumbnail };
+const enrichDeps: EnrichDeps = { ...deps, fetchMetadata: (url) => fetchPageMetadata(url) };
 
 const MENU = {
   image: "save-image",
   link: "save-link",
+  post: "save-post",
   selection: "save-selection",
   page: "save-page",
+  category: "save-to-category",
 } as const;
+const CATEGORY_PREFIX = "category:";
 
-function registerContextMenus() {
+let menuCategoriesKey = "";
+
+const createMenu = (props: Browser.contextMenus.CreateProperties) =>
+  browser.contextMenus.create(props, () => void browser.runtime.lastError);
+
+/** (Re)build all context menus; pinned categories become a "Save to Category" submenu. */
+function registerContextMenus(categories: readonly DockCategory[]) {
+  menuCategoriesKey = JSON.stringify(categories);
   browser.contextMenus.removeAll(() => {
-    browser.contextMenus.create({ id: MENU.image, title: "Save Image", contexts: ["image"] });
-    browser.contextMenus.create({ id: MENU.link, title: "Save Link", contexts: ["link"] });
-    browser.contextMenus.create({
-      id: MENU.selection,
-      title: "Save Selection",
-      contexts: ["selection"],
+    createMenu({ id: MENU.image, title: "Save Image", contexts: ["image"] });
+    createMenu({ id: MENU.link, title: "Save Link", contexts: ["link"] });
+    createMenu({
+      id: MENU.post,
+      title: "Save Post",
+      contexts: ["page", "link", "image", "selection"],
+      documentUrlPatterns: POST_PAGE_PATTERNS,
     });
-    browser.contextMenus.create({ id: MENU.page, title: "Save Page", contexts: ["page"] });
+    createMenu({ id: MENU.selection, title: "Save Selection", contexts: ["selection"] });
+    createMenu({ id: MENU.page, title: "Save Page", contexts: ["page"] });
+    if (!categories.length) return;
+    createMenu({
+      id: MENU.category,
+      title: "Save to Category",
+      contexts: ["page", "link", "image", "selection"],
+    });
+    for (const c of categories) {
+      createMenu({
+        id: `${CATEGORY_PREFIX}${c.id}`,
+        parentId: MENU.category,
+        title: [c.icon, c.name].filter(Boolean).join(" "),
+        contexts: ["page", "link", "image", "selection"],
+      });
+    }
   });
 }
 
@@ -50,48 +81,100 @@ async function openDashboard() {
   return { ok: true };
 }
 
-/** Prefer the page's own cookies (content script) before the extension fetch. */
-async function readImageViaTab(tab: Browser.tabs.Tab | undefined, frameId: number, url: string) {
+/** Message a tab's content script; `undefined` where none runs (chrome://, PDFs, …). */
+async function askTab<T extends MessageType>(
+  tab: Browser.tabs.Tab | undefined,
+  frameId: number,
+  message: Message<T>,
+): Promise<MessageResponse<T> | undefined> {
   if (tab?.id === undefined) return undefined;
   try {
-    return (await sendTabMessage(tab.id, { type: "READ_IMAGE", url }, frameId)).dataUrl;
+    return await sendTabMessage(tab.id, message, frameId);
   } catch {
-    return undefined; // no content script on this page (e.g. chrome:// or PDF)
+    return undefined;
   }
 }
 
-async function onContextMenu(info: Browser.contextMenus.OnClickData, tab?: Browser.tabs.Tab) {
-  const page = { pageUrl: info.pageUrl || tab?.url, pageTitle: tab?.title };
-  const frameId = info.frameId ?? 0;
-  let payload: CapturePayload;
+/** Save, then enrich URL-only items in the background without delaying the result. */
+async function captureAndEnrich(payload: CapturePayload): Promise<CaptureResult> {
+  const result = await captureItem(payload, deps);
+  if (result.status === "saved") void enrichItem(result.item.id, enrichDeps).catch(() => {});
+  return result;
+}
+
+type MenuKind = "image" | "link" | "post" | "selection" | "page";
+
+/** What a click saves: fixed for plain items, inferred from the click for category items. */
+function menuKind(info: Browser.contextMenus.OnClickData): MenuKind | undefined {
   switch (info.menuItemId) {
     case MENU.image:
-      payload = {
-        source: "contextMenu",
-        ...page,
-        imageUrl: info.srcUrl,
-        imageDataUrl: info.srcUrl ? await readImageViaTab(tab, frameId, info.srcUrl) : undefined,
-        linkUrl: info.linkUrl,
-      };
-      break;
+      return "image";
     case MENU.link:
+      return "link";
+    case MENU.post:
+      return "post";
+    case MENU.selection:
+      return "selection";
+    case MENU.page:
+      return "page";
+  }
+  if (!String(info.menuItemId).startsWith(CATEGORY_PREFIX)) return undefined;
+  if (info.srcUrl && info.mediaType === "image") return "image";
+  if (info.selectionText) return "selection";
+  return info.linkUrl ? "link" : "page";
+}
+
+async function onContextMenu(info: Browser.contextMenus.OnClickData, tab?: Browser.tabs.Tab) {
+  const kind = menuKind(info);
+  if (!kind) return;
+  const id = String(info.menuItemId);
+  const targetCategoryId = id.startsWith(CATEGORY_PREFIX)
+    ? id.slice(CATEGORY_PREFIX.length)
+    : undefined;
+  const frameId = info.frameId ?? 0;
+  const pageUrl = info.pageUrl || tab?.url;
+  const base: CapturePayload = {
+    source: "contextMenu",
+    pageUrl,
+    pageTitle: tab?.title,
+    targetCategoryId,
+  };
+  const targetUrl = kind === "link" || kind === "image" ? info.linkUrl : pageUrl;
+  const context =
+    kind === "selection"
+      ? {}
+      : ((await askTab(tab, frameId, { type: "READ_CONTEXT", url: targetUrl })) ?? {});
+
+  let payload: CapturePayload;
+  switch (kind) {
+    case "image": {
+      const read = info.srcUrl
+        ? await askTab(tab, frameId, { type: "READ_IMAGE", url: info.srcUrl })
+        : undefined;
       payload = {
-        source: "contextMenu",
-        ...page,
+        ...base,
+        ...context,
+        imageUrl: info.srcUrl,
+        imageDataUrl: read?.dataUrl,
         linkUrl: info.linkUrl,
-        linkText: info.selectionText,
       };
       break;
-    case MENU.selection:
-      payload = { source: "contextMenu", ...page, text: info.selectionText };
+    }
+    case "link":
+      payload = { ...base, ...context, linkUrl: info.linkUrl, linkText: info.selectionText };
       break;
-    case MENU.page:
-      payload = { source: "contextMenu", ...page };
+    case "post":
+      // No link: the classifier saves the extracted post (or the page if none was found).
+      payload = { ...base, ...context };
       break;
-    default:
-      return;
+    case "selection":
+      payload = { ...base, text: info.selectionText };
+      break;
+    case "page":
+      payload = { ...base, ...context };
+      break;
   }
-  const result = await captureItem(payload, deps);
+  const result = await captureAndEnrich(payload);
   if (tab?.id !== undefined) {
     sendTabMessage(tab.id, { type: "SHOW_TOAST", result }, frameId).catch(() => {});
   }
@@ -102,7 +185,7 @@ type Handlers = {
 };
 
 const handlers: Handlers = {
-  CAPTURE_ITEM: ({ payload }) => captureItem(payload, deps),
+  CAPTURE_ITEM: ({ payload }) => captureAndEnrich(payload),
   UNDO_CAPTURE: async ({ itemId }) => ({ ok: await undoCapture(db, itemId) }),
   FETCH_IMAGE_BLOB: async ({ url, referer }) => {
     try {
@@ -116,6 +199,7 @@ const handlers: Handlers = {
     await bufferDragContext(payload);
     return { ok: true };
   },
+  ENRICH_ITEM: async ({ itemId }) => ({ ok: await enrichItem(itemId, enrichDeps) }),
 };
 
 export default defineBackground(() => {
@@ -129,10 +213,15 @@ export default defineBackground(() => {
   }
 
   browser.runtime.onInstalled.addListener(() => {
-    registerContextMenus();
+    void getSettings().then((s) => registerContextMenus(s.pinnedDockCategories));
     void requestPersistentStorage();
   });
   browser.runtime.onStartup.addListener(() => void requestPersistentStorage());
+  // Pinned categories are mirrored into settings by the dashboard; keep the submenu in sync.
+  watchSettings((s) => {
+    if (JSON.stringify(s.pinnedDockCategories) !== menuCategoriesKey)
+      registerContextMenus(s.pinnedDockCategories);
+  });
   browser.contextMenus.onClicked.addListener((info, tab) => void onContextMenu(info, tab));
 
   browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {

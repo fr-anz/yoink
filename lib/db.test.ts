@@ -1,6 +1,18 @@
 import { afterEach, expect, test } from "bun:test";
 
-import { findActiveBy, hardDeleteItem, putBlobDeduped, releaseBlobRef, VaultDB } from "./db";
+import {
+  emptyTrash,
+  findActiveBy,
+  hardDeleteItem,
+  libraryCounts,
+  moveToTrash,
+  putBlobDeduped,
+  queryLibrary,
+  releaseBlobRef,
+  restoreItem,
+  updateItem,
+  VaultDB,
+} from "./db";
 import { sha256Hex } from "./media/hash";
 import type { SavedItem } from "../types/vault";
 
@@ -88,4 +100,61 @@ test("findActiveBy skips trashed items", async () => {
     updatedAt: 1,
   });
   expect(await findActiveBy(vault, "url", "https://example.com/")).toBeUndefined();
+});
+
+test("Trash: move, restore, and empty releases only orphaned blobs", async () => {
+  const vault = freshVault();
+  const shared = await putBlobDeduped(vault, png([7]));
+  await putBlobDeduped(vault, png([7]));
+  const solo = await putBlobDeduped(vault, png([8]));
+  const base = {
+    type: "image" as const,
+    title: "x",
+    categoryIds: [],
+    isPinned: false,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  await vault.items.bulkAdd([
+    { ...base, id: "a", primaryMediaHash: shared.hash, thumbnailHash: solo.hash, deletedAt: null },
+    { ...base, id: "b", primaryMediaHash: shared.hash, deletedAt: null },
+  ]);
+
+  await moveToTrash(vault, "a", 50);
+  await moveToTrash(vault, "b", 60);
+  expect(
+    (
+      await queryLibrary(vault, { view: { kind: "smart", id: "trash" }, types: [], sort: "newest" })
+    ).map((i) => i.id),
+  ).toEqual(["a", "b"]);
+  await restoreItem(vault, "b");
+  expect((await vault.items.get("b"))?.deletedAt).toBeNull();
+  expect((await libraryCounts(vault)).smart).toMatchObject({ all: 1, trash: 1 });
+
+  expect(await emptyTrash(vault)).toBe(1);
+  expect(await vault.items.get("a")).toBeUndefined();
+  expect(await vault.blobs.get(solo.hash)).toBeUndefined();
+  expect((await vault.blobs.get(shared.hash))?.refCount).toBe(1);
+});
+
+test("updateItem marks a manual type change as an override", async () => {
+  const vault = freshVault();
+  await vault.items.add({
+    id: "a",
+    type: "image",
+    title: "x",
+    categoryIds: [],
+    isPinned: false,
+    deletedAt: null,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  await updateItem(vault, "a", { title: "New" }, 5);
+  expect((await vault.items.get("a"))?.typeOverriddenByUser).toBeUndefined();
+  await updateItem(vault, "a", { type: "post" }, 6);
+  expect(await vault.items.get("a")).toMatchObject({
+    type: "post",
+    typeOverriddenByUser: true,
+    updatedAt: 6,
+  });
 });
