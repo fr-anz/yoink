@@ -50,13 +50,24 @@ export async function tryLoad(
   }
 }
 
-/** WebP thumbnail of an image, or the image itself when it cannot be decoded here. */
+/**
+ * A preview must save at least this much over the original to be stored. Small
+ * images (icons, memes) re-encode to about their own size; storing both wastes space.
+ */
+const MAX_PREVIEW_RATIO = 0.9;
+
+/** The preview, if it is clearly smaller than the original; otherwise `undefined`. */
+export function worthwhilePreview(original: Blob, preview: Blob | undefined): Blob | undefined {
+  return preview && preview.size < original.size * MAX_PREVIEW_RATIO ? preview : undefined;
+}
+
+/** WebP thumbnail of an image, or the image itself when that is not smaller or cannot be made. */
 export async function thumbnailOf(
   image: PendingBlob,
   makeThumbnail: CaptureDeps["makeThumbnail"],
 ): Promise<PendingBlob> {
   try {
-    const { thumbnail } = await makeThumbnail(image.blob);
+    const thumbnail = worthwhilePreview(image.blob, (await makeThumbnail(image.blob)).thumbnail);
     if (thumbnail) return { blob: thumbnail, hash: await sha256Hex(await thumbnail.arrayBuffer()) };
   } catch {
     // keep the original
@@ -177,7 +188,9 @@ export async function captureItem(
       };
     }
 
-    const { width, height, thumbnail } = await makeThumbnail(image);
+    const { width, height, thumbnail: made } = await makeThumbnail(image);
+    // No preview for small images: cards fall back to the original.
+    const thumbnail = worthwhilePreview(image, made);
     const thumbHash = thumbnail ? await sha256Hex(await thumbnail.arrayBuffer()) : undefined;
     item.primaryMediaHash = hash;
     item.thumbnailHash = thumbHash;

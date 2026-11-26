@@ -12,7 +12,7 @@ afterEach(async () => {
   await Promise.all(vaults.splice(0).map((v) => v.delete()));
 });
 
-function setup(images: Record<string, Blob> = {}) {
+function setup(images: Record<string, Blob> = {}, { largeThumbnails = false } = {}) {
   const vault = new VaultDB(`test-${crypto.randomUUID()}`);
   vaults.push(vault);
   const loads: Array<[string, string | undefined]> = [];
@@ -24,11 +24,17 @@ function setup(images: Record<string, Blob> = {}) {
       if (!blob) throw new Error("Image request failed (404)");
       return blob;
     },
-    makeThumbnail: async (blob) => ({
-      width: 800,
-      height: 600,
-      thumbnail: new Blob([await blob.arrayBuffer(), "thumb"], { type: "image/webp" }),
-    }),
+    // A real WebP preview of a large image is much smaller than the original; of a tiny one, not.
+    makeThumbnail: async (blob) => {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      return {
+        width: 800,
+        height: 600,
+        thumbnail: new Blob([largeThumbnails ? new Uint8Array([...bytes, 0]) : bytes.slice(-2)], {
+          type: "image/webp",
+        }),
+      };
+    },
     now: () => 1000,
   };
   return { vault, deps, loads };
@@ -202,6 +208,39 @@ test("a dragged video thumbnail saves a video; the dragged image backs up a miss
     deps,
   );
   expect(again.status).toBe("duplicate");
+});
+
+test("a preview that is not clearly smaller than the original is not stored", async () => {
+  const { vault, deps } = setup(
+    {
+      "https://cdn.com/icon.png": pngBlob(1),
+      "https://pbs.twimg.com/media/A": pngBlob(2),
+    },
+    { largeThumbnails: true },
+  );
+  const image = await captureItem(imageDrag("https://cdn.com/icon.png"), deps);
+  if (image.status !== "saved") throw new Error(JSON.stringify(image));
+  // Cards fall back to the original, so only one blob is kept.
+  expect(image.item.thumbnailHash).toBeUndefined();
+  expect(await vault.blobs.count()).toBe(1);
+
+  const post = await captureItem(
+    {
+      source: "dock",
+      post: {
+        platform: "x",
+        permalink: "https://x.com/jack/status/21",
+        bodyText: "hi",
+        imageUrls: ["https://pbs.twimg.com/media/A"],
+      },
+    },
+    deps,
+  );
+  if (post.status !== "saved") throw new Error(JSON.stringify(post));
+  // The cover reuses the attachment itself (one more reference, no new bytes).
+  expect(post.item.thumbnailHash).toBe(post.item.postMeta!.attachmentHashes[0]!);
+  expect(await vault.blobs.count()).toBe(2);
+  expect((await vault.blobs.get(post.item.thumbnailHash!))?.refCount).toBe(2);
 });
 
 test("auto-filter rules file new captures and report the category names", async () => {
