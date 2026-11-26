@@ -213,7 +213,7 @@ export function FloatingDock({ host }: { host: HTMLElement }) {
   ];
 
   return (
-    <>
+    <div className="root" data-theme={settings.theme}>
       <div
         className={`dock dock--${settings.dock.edge}`}
         data-open={open}
@@ -262,6 +262,6 @@ export function FloatingDock({ host }: { host: HTMLElement }) {
           </button>
         </div>
       )}
-    </>
+    </div>
   );
 }

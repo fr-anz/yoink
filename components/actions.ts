@@ -50,16 +50,21 @@ function safeFileName(title: string): string {
   );
 }
 
+/** Hand a generated file to the browser's downloads through a temporary link. */
+export function saveFile(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 /** Save a stored blob to disk through a temporary download link. */
 export async function downloadBlob(hash: string | undefined, title: string): Promise<void> {
   const blob = await readBlob(hash);
   if (!blob) throw new Error("No local file");
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
   const name = safeFileName(title);
   const ext = extensionForMime(blob.type);
-  a.download = name.toLowerCase().endsWith(`.${ext}`) ? name : `${name}.${ext}`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  saveFile(blob, name.toLowerCase().endsWith(`.${ext}`) ? name : `${name}.${ext}`);
 }

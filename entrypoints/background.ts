@@ -68,11 +68,13 @@ function registerContextMenus(categories: readonly DockCategory[]) {
   });
 }
 
-async function openDashboard() {
-  const url = browser.runtime.getURL("/dashboard.html");
-  const [existing] = await browser.tabs.query({ url });
+async function openDashboard({ page }: { page?: "settings" } = {}) {
+  const base = browser.runtime.getURL("/dashboard.html");
+  // The Dashboard routes on the hash; changing only the hash does not reload an open tab.
+  const url = page ? `${base}#${page}` : base;
+  const [existing] = await browser.tabs.query({ url: `${base}*` });
   if (existing?.id !== undefined) {
-    await browser.tabs.update(existing.id, { active: true });
+    await browser.tabs.update(existing.id, page ? { active: true, url } : { active: true });
     if (existing.windowId !== undefined)
       await browser.windows.update(existing.windowId, { focused: true });
   } else {

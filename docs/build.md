@@ -203,22 +203,23 @@ flowchart LR
 - [x] Support bulk **Add/Move Category**, bulk **Pin/Unpin**, bulk **Move to Trash**, and **Empty Trash** (with full orphan blob garbage collection). *Move* files items into only that category; category views add *Remove from …*; Trash view offers bulk **Restore** and **Delete Permanently**.
 
 #### 3.3 Self-Contained Local ZIP Backup & Restore (`lib/backup/zip.ts`)
-- [ ] Implement **Export Vault (.zip)** using `fflate`:
-  - Serialize `vault.json` (schema version, export timestamp, `items`, `categories`, `settings`).
-  - Stream all referenced `blobs` into `/media/<hash>.<ext>` (with `store` level 0 for already-compressed WebP/JPEG/PNG for instant speed).
+- [x] Implement **Export Vault (.zip)** using `fflate`:
+  - Serialize `vault.json` (schema version, export timestamp, `items`, `categories`, `settings`). Also a `media` index (hash, MIME, size, path); pinned dock slots are left out because they are derived from categories.
+  - Stream all referenced `blobs` into `/media/<hash>.<ext>` (with `store` level 0 for already-compressed WebP/JPEG/PNG for instant speed). GIF/AVIF are stored too; SVG and other formats are deflated.
   - Show progress indicator and trigger browser download (`vault-backup-YYYY-MM-DD.zip`).
-- [ ] Implement **Import Vault (.zip)**:
-  - Validate `vault.json` version and structure cleanly before mutating DB.
-  - Deduplicate blobs by SHA-256 hash and merge items/categories safely (skip exact duplicates, preserve existing data).
-  - Rebuild MiniSearch index automatically after import.
-- [ ] Write `bun test` round-trip test verifying export → wipe DB → import restores 100% of items, categories, rules, and binary blobs accurately.
+- [x] Implement **Import Vault (.zip)**:
+  - Validate `vault.json` version and structure cleanly before mutating DB. The archive is read through its central directory (`lib/backup/zipfile.ts`) with `Blob.slice`, so it is never loaded whole; ZIP64 is rejected.
+  - Deduplicate blobs by SHA-256 hash and merge items/categories safely (skip exact duplicates, preserve existing data). Every media file is re-hashed and must match its name; failures are skipped and reported. Items already present (same id, or same image / URL like capture dedup) are skipped and their categories merged. All writes happen in one transaction.
+  - Rebuild MiniSearch index automatically after import. Each page's index syncs with the live vault (3.1), so imported items are indexed incrementally.
+  - Settings: restoring into an empty vault applies the backup's settings; otherwise only the blocklist is merged.
+- [x] Write `bun test` round-trip test verifying export → wipe DB → import restores 100% of items, categories, rules, and binary blobs accurately (`lib/backup/zip.test.ts`, plus an e2e export → Delete All → import through real downloads).
 
 #### 3.4 Extension Settings & Controls
-- [ ] Build Settings view inside Dashboard (and quick gear icon link from Side Panel):
+- [x] Build Settings view inside Dashboard (and quick gear icon link from Side Panel). Route: `dashboard.html#settings`; the gear focuses an open Dashboard tab.
   - **Floating Dropzone:** Global toggle, dock edge (`Right` / `Left` / `Bottom`), trigger mode (`On valid drag` vs. `Hold Alt/Option`), editable per-domain blocklist.
-  - **Sidebar Customization:** Toggle visibility of individual built-in types (`Images`, `Posts`, `Links`, `Videos`, `Quotes`).
-  - **Appearance:** `System` / `Light` / `Dark` theme synced across Side Panel, Dashboard, and Floating Shadow DOM Dock.
-  - **Storage & Data:** Live `navigator.storage.estimate()` usage bar, item & media counts, Export/Import ZIP buttons, and **"Clear All Local Data"** with two-step confirmation.
+  - **Sidebar Customization:** Toggle visibility of individual built-in types (`Images`, `Posts`, `Links`, `Videos`, `Quotes`). Applies to the Dashboard sidebar, its type chips and the Side Panel pills.
+  - **Appearance:** `System` / `Light` / `Dark` theme synced across Side Panel, Dashboard, and Floating Shadow DOM Dock. Tailwind's `dark` variant is class-based (`.dark` on `<html>`); the dock reads `data-theme`; the last theme is cached in `localStorage` to avoid a flash on load.
+  - **Storage & Data:** Live `navigator.storage.estimate()` usage bar, item & media counts, Export/Import ZIP buttons, and **"Clear All Local Data"** with two-step confirmation (button, then type `DELETE`).
 
 #### 3.5 Performance, Security & Release QA Hardening
 - [ ] **Scale & Memory Test:** Seed 1,000+ local images and 5,000+ items; verify `< 30 ms` search latency, smooth 60fps virtualized masonry scroll, and zero `ObjectURL` memory leaks in Chrome DevTools Memory profiler.

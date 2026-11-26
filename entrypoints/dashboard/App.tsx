@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { FileText, SearchX, Upload } from "lucide-react";
+import { FileText, SearchX, Settings as SettingsIcon, Upload } from "lucide-react";
 import {
   useCallback,
   useDeferredValue,
@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import { BulkBar } from "./BulkBar";
+import { SettingsPage } from "./Settings";
 import { smartIcon, smartLabel, Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { CategoryModal } from "../../components/CategoryModal";
@@ -20,6 +21,7 @@ import { StatusBar } from "../../components/StatusBar";
 import { LibraryCanvas } from "../../components/views/VirtualViews";
 import { useCapture } from "../../hooks/useCapture";
 import { useSearch } from "../../hooks/useSearch";
+import { useSettings } from "../../hooks/useSettings";
 import { db, emptyTrash, listCategories } from "../../lib/db";
 import { snapshotDataTransfer } from "../../lib/drop";
 import { TYPE_LABELS } from "../../lib/labels";
@@ -35,6 +37,9 @@ import { clickSelect, EMPTY_SELECTION, pruneSelection, type Selection } from "..
 import type { CategoryLayout, ItemType, SavedItem, UserCategory } from "../../types/vault";
 
 const viewKey = (v: LibraryView) => `${v.kind}:${v.id}`;
+
+type Page = "library" | "settings";
+const pageFromHash = (): Page => (location.hash === "#settings" ? "settings" : "library");
 const NO_CATEGORIES: UserCategory[] = [];
 
 /** Item drags (cards) are internal moves, not new captures. */
@@ -69,6 +74,15 @@ export function App() {
   const [dropping, setDropping] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { status, show, capture, undo, dismiss } = useCapture();
+  const [settings, updateSettings] = useSettings();
+
+  // `#settings` routes to the Settings page (the Side Panel gear links there).
+  const [page, setPage] = useState<Page>(pageFromHash);
+  useEffect(() => {
+    const onHash = () => setPage(pageFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
   const [search, setSearch] = useState("");
   const query = useDeferredValue(search);
@@ -123,6 +137,8 @@ export function App() {
     setView(next);
     setTypes([]);
     setSelection(EMPTY_SELECTION);
+    if (location.hash) history.pushState(null, "", location.pathname);
+    setPage("library");
     scrollRef.current?.scrollTo({ top: 0 });
   }, []);
 
@@ -166,110 +182,128 @@ export function App() {
   return (
     <div className="flex h-full">
       <Sidebar
-        view={view}
+        view={page === "library" ? view : null}
         onView={selectView}
         counts={counts}
         categories={categories}
+        hiddenTypes={settings.hiddenTypes}
+        settingsOpen={page === "settings"}
+        onSettings={() => {
+          location.hash = "settings";
+        }}
         onNewCategory={() => setCategoryModal({})}
         onEditCategory={(c) => setCategoryModal({ category: c })}
         onCaptureInto={captureInto}
         notify={show}
       />
 
-      <main className="flex min-w-0 flex-1 flex-col">
-        <TopBar
-          view={view}
-          title={title}
-          count={items?.length}
-          search={search}
-          onSearch={(q) => {
-            setSearch(q);
-            scrollRef.current?.scrollTo({ top: 0 });
-          }}
-          searching={searching}
-          types={types}
-          onTypes={setTypes}
-          sort={sort}
-          onSort={setSort}
-          layout={layout}
-          onLayout={(l) => setLayouts((all) => ({ ...all, [key]: l }))}
-          onEditCategory={category ? () => setCategoryModal({ category }) : undefined}
-          onEmptyTrash={
-            view.kind === "smart" && view.id === "trash"
-              ? async () => {
-                  const n = await emptyTrash(db);
-                  show({
-                    text: `Deleted ${n} item${n === 1 ? "" : "s"} permanently`,
-                    tone: "info",
-                  });
-                }
-              : undefined
-          }
-        />
+      {page === "settings" ? (
+        <main className="flex min-w-0 flex-1 flex-col">
+          <header className="flex items-center gap-2 border-b border-neutral-200 px-5 py-4 dark:border-neutral-800">
+            <SettingsIcon size={18} className="text-neutral-500" />
+            <h2 className="text-lg font-semibold tracking-tight">Settings</h2>
+          </header>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <SettingsPage settings={settings} onChange={updateSettings} notify={show} />
+          </div>
+        </main>
+      ) : (
+        <main className="flex min-w-0 flex-1 flex-col">
+          <TopBar
+            hiddenTypes={settings.hiddenTypes}
+            view={view}
+            title={title}
+            count={items?.length}
+            search={search}
+            onSearch={(q) => {
+              setSearch(q);
+              scrollRef.current?.scrollTo({ top: 0 });
+            }}
+            searching={searching}
+            types={types}
+            onTypes={setTypes}
+            sort={sort}
+            onSort={setSort}
+            layout={layout}
+            onLayout={(l) => setLayouts((all) => ({ ...all, [key]: l }))}
+            onEditCategory={category ? () => setCategoryModal({ category }) : undefined}
+            onEmptyTrash={
+              view.kind === "smart" && view.id === "trash"
+                ? async () => {
+                    const n = await emptyTrash(db);
+                    show({
+                      text: `Deleted ${n} item${n === 1 ? "" : "s"} permanently`,
+                      tone: "info",
+                    });
+                  }
+                : undefined
+            }
+          />
 
-        <div
-          ref={scrollRef}
-          className={`relative min-h-0 flex-1 overflow-y-auto ${selectedItems.length ? "pb-20" : ""}`}
-          onDragOver={(e) => {
-            if (!isExternalDrag(e)) return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "copy";
-            if (!dropping) setDropping(true);
-          }}
-          onDragLeave={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
-          }}
-          onDrop={(e) => {
-            if (!isExternalDrag(e)) return;
-            e.preventDefault();
-            setDropping(false);
-            captureInto(e, category?.id);
-          }}
-        >
-          {items === undefined ? null : items.length === 0 && searching ? (
-            <div className="flex flex-col items-center gap-2 px-6 py-24 text-center text-sm text-neutral-500">
-              <SearchX size={28} className="opacity-50" />
-              <p>
-                No items match “{search.trim()}”{narrowed ? " in this view" : ""}.
-              </p>
-              {narrowed ? (
-                <button
-                  type="button"
-                  onClick={() => selectView({ kind: "smart", id: "all" })}
-                  className="rounded-md px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
-                >
-                  Search all items
-                </button>
-              ) : (
-                <p className="text-xs">Try fewer or shorter words.</p>
-              )}
-            </div>
-          ) : items.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 px-6 py-24 text-center text-sm text-neutral-500">
-              <FileText size={28} className="opacity-50" />
-              {emptyMessage(view, types.length > 0)}
-            </div>
-          ) : (
-            <LibraryCanvas
-              key={`${key}:${layout}`}
-              layout={layout}
-              items={items}
-              scrollRef={scrollRef}
-              ctx={ctx}
-            />
-          )}
-          {dropping && (
-            <div className="pointer-events-none fixed inset-0 left-60 z-20 m-4 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-blue-500 bg-blue-50/80 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
-              <Upload size={24} />
-              <p className="text-sm font-medium">
-                Drop to save{category ? ` into ${category.name}` : ""}
-              </p>
-            </div>
-          )}
-        </div>
-      </main>
+          <div
+            ref={scrollRef}
+            className={`relative min-h-0 flex-1 overflow-y-auto ${selectedItems.length ? "pb-20" : ""}`}
+            onDragOver={(e) => {
+              if (!isExternalDrag(e)) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "copy";
+              if (!dropping) setDropping(true);
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+            }}
+            onDrop={(e) => {
+              if (!isExternalDrag(e)) return;
+              e.preventDefault();
+              setDropping(false);
+              captureInto(e, category?.id);
+            }}
+          >
+            {items === undefined ? null : items.length === 0 && searching ? (
+              <div className="flex flex-col items-center gap-2 px-6 py-24 text-center text-sm text-neutral-500">
+                <SearchX size={28} className="opacity-50" />
+                <p>
+                  No items match “{search.trim()}”{narrowed ? " in this view" : ""}.
+                </p>
+                {narrowed ? (
+                  <button
+                    type="button"
+                    onClick={() => selectView({ kind: "smart", id: "all" })}
+                    className="rounded-md px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
+                  >
+                    Search all items
+                  </button>
+                ) : (
+                  <p className="text-xs">Try fewer or shorter words.</p>
+                )}
+              </div>
+            ) : items.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 px-6 py-24 text-center text-sm text-neutral-500">
+                <FileText size={28} className="opacity-50" />
+                {emptyMessage(view, types.length > 0)}
+              </div>
+            ) : (
+              <LibraryCanvas
+                key={`${key}:${layout}`}
+                layout={layout}
+                items={items}
+                scrollRef={scrollRef}
+                ctx={ctx}
+              />
+            )}
+            {dropping && (
+              <div className="pointer-events-none fixed inset-0 left-60 z-20 m-4 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-blue-500 bg-blue-50/80 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                <Upload size={24} />
+                <p className="text-sm font-medium">
+                  Drop to save{category ? ` into ${category.name}` : ""}
+                </p>
+              </div>
+            )}
+          </div>
+        </main>
+      )}
 
-      {selectedItems.length > 0 && (
+      {page === "library" && selectedItems.length > 0 && (
         <div className="fixed bottom-4 left-[calc(50%+7.5rem)] z-40 max-w-[calc(100%-16rem)] -translate-x-1/2">
           <BulkBar
             selected={selectedItems}

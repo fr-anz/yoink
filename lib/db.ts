@@ -363,6 +363,34 @@ export async function applyRulesToExisting(
     });
 }
 
+/** Delete every item, blob, category and cache. Irreversible. */
+export async function clearVault(vault: VaultDB): Promise<void> {
+  await vault.transaction("rw", vault.items, vault.blobs, vault.categories, vault.meta, () =>
+    Promise.all([
+      vault.items.clear(),
+      vault.blobs.clear(),
+      vault.categories.clear(),
+      vault.meta.clear(),
+    ]),
+  );
+}
+
+/** Item and media totals for the Settings storage panel. */
+export async function vaultStats(vault: VaultDB) {
+  let mediaBytes = 0;
+  let mediaCount = 0;
+  await vault.blobs.each((b) => {
+    mediaBytes += b.sizeBytes;
+    mediaCount++;
+  });
+  return {
+    items: await vault.items.count(),
+    categories: await vault.categories.count(),
+    mediaCount,
+    mediaBytes,
+  };
+}
+
 /** Ask the browser not to evict the vault under storage pressure. */
 export async function requestPersistentStorage(): Promise<boolean> {
   try {

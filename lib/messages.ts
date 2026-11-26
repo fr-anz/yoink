@@ -14,7 +14,7 @@ export interface MessageMap {
     res: { ok: true; dataUrl: string } | { ok: false; error: string };
   };
   /** any → background: open or focus the full-tab library. */
-  OPEN_DASHBOARD: { req: object; res: { ok: boolean } };
+  OPEN_DASHBOARD: { req: { page?: "settings" }; res: { ok: boolean } };
   /** content → background: buffer `dragstart` context for Side Panel drops. */
   DRAG_CONTEXT: { req: { payload: CapturePayload }; res: { ok: boolean } };
   /** background → content: read image bytes with page cookies (context-menu saves). */

@@ -519,3 +519,129 @@ describe("dashboard, categories and rules", () => {
     expect((await getStoredSettings()).pinnedDockCategories).toEqual([]);
   });
 });
+
+const shadowRoot = () =>
+  page.evaluate(() => {
+    const root = document.querySelector("extdrop-dock")?.shadowRoot;
+    return {
+      theme: root?.querySelector<HTMLElement>(".root")?.dataset.theme,
+      dockClass: root?.querySelector(".dock")?.className,
+    };
+  });
+
+const byId = (items: SavedItem[]) => items.toSorted((a, b) => a.id.localeCompare(b.id));
+const blobKey = (b: Blobs) =>
+  b
+    .map(({ hash, refCount, sizeBytes, mimeType }) => ({ hash, refCount, sizeBytes, mimeType }))
+    .toSorted((x, y) => x.hash.localeCompare(y.hash));
+
+describe("settings, theme and backup", () => {
+  let settings: Page;
+  beforeAll(async () => {
+    settings = await ctx.newPage();
+    await settings.goto(`chrome-extension://${extensionId}/dashboard.html#settings`);
+    await settings.getByRole("heading", { name: "Settings" }).waitFor();
+  });
+
+  test("theme, dock edge and blocklist apply live to the page dock", async () => {
+    await settings
+      .getByRole("radiogroup", { name: "Theme" })
+      .getByRole("radio", { name: "Dark" })
+      .click();
+    await settings.waitForFunction(() => document.documentElement.classList.contains("dark"));
+    await page.waitForFunction(
+      () =>
+        document.querySelector("extdrop-dock")?.shadowRoot?.querySelector<HTMLElement>(".root")
+          ?.dataset.theme === "dark",
+    );
+    await settings.screenshot({ path: `${ARTIFACTS}/settings-dark.png`, fullPage: true });
+    await settings
+      .getByRole("radiogroup", { name: "Theme" })
+      .getByRole("radio", { name: "Light" })
+      .click();
+    await settings.waitForFunction(() => !document.documentElement.classList.contains("dark"));
+
+    await settings
+      .getByRole("radiogroup", { name: "Dock edge" })
+      .getByRole("radio", { name: "Left" })
+      .click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector("extdrop-dock")?.shadowRoot?.querySelector(".dock--left") !== null,
+    );
+    expect((await shadowRoot()).dockClass).toContain("dock--left");
+    await settings
+      .getByRole("radiogroup", { name: "Dock edge" })
+      .getByRole("radio", { name: "Right" })
+      .click();
+
+    await settings.getByLabel("Domain to block").fill("https://www.Example.org/some/page");
+    await settings.getByRole("button", { name: "Block site" }).click();
+    await settings.getByRole("list", { name: "Blocked sites" }).getByText("example.org").waitFor();
+    expect((await getStoredSettings()).blocklist).toEqual(["example.org"]);
+    await settings.getByRole("button", { name: "Unblock example.org" }).click();
+    await settings.getByRole("list", { name: "Blocked sites" }).waitFor({ state: "detached" });
+    expect((await getStoredSettings()).blocklist).toEqual([]);
+  });
+
+  test("hiding a built-in type removes it from the sidebar", async () => {
+    const quotes = settings
+      .getByRole("navigation", { name: "Library" })
+      .getByRole("button", { name: /^Quotes/ });
+    await quotes.waitFor();
+    await settings.getByRole("checkbox", { name: "Quotes" }).uncheck();
+    await quotes.waitFor({ state: "detached" });
+    expect((await getStoredSettings()).hiddenTypes).toEqual(["quote"]);
+    await settings.getByRole("checkbox", { name: "Quotes" }).check();
+    await quotes.waitFor();
+  });
+
+  test("the Side Panel gear opens Settings in the Dashboard", async () => {
+    await settings.goto(`chrome-extension://${extensionId}/dashboard.html`);
+    await settings.getByRole("heading", { name: "Settings" }).waitFor({ state: "detached" });
+    const panel = await ctx.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+    await panel.getByRole("button", { name: "Settings" }).click();
+    // The background focuses an existing Dashboard tab (any of them) and routes it to #settings.
+    const dashboards = ctx.pages().filter((p) => p.url().includes("/dashboard.html"));
+    await Promise.any(
+      dashboards.map(async (p) => {
+        await p.waitForURL(/dashboard\.html#settings$/, { timeout: 10_000 });
+        await p.getByRole("heading", { name: "Settings" }).waitFor({ timeout: 5_000 });
+      }),
+    );
+    await panel.close();
+    await settings.goto(`chrome-extension://${extensionId}/dashboard.html#settings`);
+    await settings.getByRole("heading", { name: "Settings" }).waitFor();
+  });
+
+  test("export → delete all local data → import restores the vault", async () => {
+    const before = await vault();
+    expect(before.items.length).toBeGreaterThan(5);
+
+    const download = settings.waitForEvent("download");
+    await settings.getByRole("button", { name: "Export Vault (.zip)" }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/^vault-backup-\d{4}-\d{2}-\d{2}\.zip$/);
+    const zipPath = `${ARTIFACTS}/${file.suggestedFilename()}`;
+    await file.saveAs(zipPath);
+    await settings.getByText(/^Exported backup/).waitFor();
+
+    await settings.getByRole("button", { name: "Delete All Local Data…" }).click();
+    const confirm = settings.getByRole("button", { name: "Delete everything" });
+    expect(await confirm.isDisabled()).toBe(true);
+    await settings.getByLabel("Type DELETE to confirm").fill("DELETE");
+    await confirm.click();
+    await settings.getByText("All local data deleted").waitFor();
+    expect(await vault()).toEqual({ items: [], blobs: [] });
+
+    await settings.getByLabel("Backup file to import").setInputFiles(zipPath);
+    await settings
+      .getByText(new RegExp(`^Imported ${before.items.length} items`))
+      .waitFor({ timeout: 15_000 });
+    const after = await vault();
+    expect(byId(after.items)).toEqual(byId(before.items));
+    expect(blobKey(after.blobs)).toEqual(blobKey(before.blobs));
+    await settings.screenshot({ path: `${ARTIFACTS}/settings-storage.png`, fullPage: true });
+  });
+});

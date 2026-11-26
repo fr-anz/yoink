@@ -19,6 +19,8 @@ const LAYOUTS: Array<{ id: CategoryLayout; label: string; Icon: typeof LayoutGri
 ];
 
 interface Props {
+  /** Built-in types hidden from navigation also get no type chip. */
+  hiddenTypes: readonly ItemType[];
   view: LibraryView;
   title: ReactNode;
   count: number | undefined;
@@ -37,6 +39,7 @@ interface Props {
 }
 
 export function TopBar({
+  hiddenTypes,
   view,
   title,
   count,
@@ -138,7 +141,7 @@ export function TopBar({
       </div>
       {showChips && (
         <div role="group" aria-label="Filter by type" className="flex flex-wrap gap-1.5">
-          {ITEM_TYPES.map((t) => {
+          {ITEM_TYPES.filter((t) => !hiddenTypes.includes(t) || types.includes(t)).map((t) => {
             const on = types.includes(t);
             return (
               <button

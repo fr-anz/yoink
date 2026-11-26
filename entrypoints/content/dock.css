@@ -17,8 +17,24 @@
   --dock-error: #dc2626;
 }
 
+/* Dark palette: forced by the Dark theme setting, or following the OS unless Light is forced.
+   FloatingDock wraps everything in .root with data-theme from settings. */
+.root {
+  display: contents;
+}
+
+.root[data-theme="dark"] {
+  --dock-bg: rgb(23 23 23 / 0.92);
+  --dock-fg: #f5f5f5;
+  --dock-muted: #a3a3a3;
+  --dock-border: rgb(255 255 255 / 0.12);
+  --dock-slot: rgb(255 255 255 / 0.05);
+  --dock-accent: #60a5fa;
+  --dock-accent-soft: rgb(96 165 250 / 0.16);
+}
+
 @media (prefers-color-scheme: dark) {
-  :host {
+  .root:not([data-theme="light"]) {
     --dock-bg: rgb(23 23 23 / 0.92);
     --dock-fg: #f5f5f5;
     --dock-muted: #a3a3a3;

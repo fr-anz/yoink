@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { FileText, Library, SearchX, Upload } from "lucide-react";
+import { FileText, Library, SearchX, Settings, Upload } from "lucide-react";
 import { useDeferredValue, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 
 import { ITEM_DRAG_TYPE, type CardContext } from "../../components/cards/CardActions";
@@ -9,6 +9,7 @@ import { StatusBar } from "../../components/StatusBar";
 import { LibraryCanvas } from "../../components/views/VirtualViews";
 import { useCapture } from "../../hooks/useCapture";
 import { useSearch } from "../../hooks/useSearch";
+import { useSettings } from "../../hooks/useSettings";
 import { db, listCategories } from "../../lib/db";
 import { snapshotDataTransfer } from "../../lib/drop";
 import { TYPE_LABELS } from "../../lib/labels";
@@ -52,6 +53,7 @@ export function App() {
   const [dragging, setDragging] = useState(false);
   const scrollRef = useRef<HTMLElement>(null);
   const { status, show, capture, undo, dismiss } = useCapture();
+  const [{ hiddenTypes }] = useSettings();
 
   const [search, setSearch] = useState("");
   const query = useDeferredValue(search);
@@ -109,13 +111,24 @@ export function App() {
     >
       <header className="flex items-center justify-between px-3 pt-3">
         <h1 className="text-sm font-semibold tracking-tight">ExtDrop</h1>
-        <button
-          type="button"
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
-          onClick={() => void sendMessage({ type: "OPEN_DASHBOARD" })}
-        >
-          <Library size={14} /> Open Full Library
-        </button>
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+            onClick={() => void sendMessage({ type: "OPEN_DASHBOARD" })}
+          >
+            <Library size={14} /> Open Full Library
+          </button>
+          <button
+            type="button"
+            aria-label="Settings"
+            title="Settings"
+            className="rounded-md p-1.5 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+            onClick={() => void sendMessage({ type: "OPEN_DASHBOARD", page: "settings" })}
+          >
+            <Settings size={14} />
+          </button>
+        </div>
       </header>
 
       <div
@@ -156,7 +169,9 @@ export function App() {
         <Pill active={isActive(ALL)} onClick={() => setView(ALL)}>
           All
         </Pill>
-        {ITEM_TYPES.map((t) => (
+        {ITEM_TYPES.filter(
+          (t) => !hiddenTypes.includes(t) || isActive({ kind: "smart", id: t }),
+        ).map((t) => (
           <Pill
             key={t}
             active={isActive({ kind: "smart", id: t })}
