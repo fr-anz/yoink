@@ -7,7 +7,12 @@ import { bufferDragContext } from "../lib/dragContext";
 import { enrichItem, type EnrichDeps } from "../lib/enrich";
 import { fetchPageMetadata } from "../lib/extractors/og";
 import { POST_PAGE_PATTERNS } from "../lib/extractors/posts";
-import { blobToDataUrl, fetchImageWithReferer, loadImageBlob } from "../lib/media/fetcher";
+import {
+  blobToDataUrl,
+  clearStaleRefererRules,
+  fetchImageWithReferer,
+  loadImageBlob,
+} from "../lib/media/fetcher";
 import { makeThumbnail } from "../lib/media/thumbnail";
 import {
   isMessage,
@@ -67,6 +72,9 @@ function registerContextMenus(categories: readonly DockCategory[]) {
     }
   });
 }
+
+const syncMenus = () =>
+  void getSettings().then((s) => registerContextMenus(s.pinnedDockCategories));
 
 async function openDashboard({ page }: { page?: "settings" } = {}) {
   const base = browser.runtime.getURL("/dashboard.html");
@@ -214,11 +222,18 @@ export default defineBackground(() => {
     );
   }
 
+  // Runs on every worker start (install, browser start, wake after idle termination).
+  void clearStaleRefererRules();
+
   browser.runtime.onInstalled.addListener(() => {
-    void getSettings().then((s) => registerContextMenus(s.pinnedDockCategories));
+    syncMenus();
     void requestPersistentStorage();
   });
-  browser.runtime.onStartup.addListener(() => void requestPersistentStorage());
+  // Chrome persists menus across restarts; Firefox does not, so rebuild them (idempotent).
+  browser.runtime.onStartup.addListener(() => {
+    syncMenus();
+    void requestPersistentStorage();
+  });
   // Pinned categories are mirrored into settings by the dashboard; keep the submenu in sync.
   watchSettings((s) => {
     if (JSON.stringify(s.pinnedDockCategories) !== menuCategoriesKey)
