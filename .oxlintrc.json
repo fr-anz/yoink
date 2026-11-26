@@ -6,7 +6,20 @@
     "suspicious": "error",
     "perf": "warn"
   },
-  "rules": {},
+  "rules": {
+    // tsconfig uses `"jsx": "react-jsx"` (automatic runtime): React need not be in scope.
+    "react/react-in-jsx-scope": "off",
+    // Side-effect imports are intentional for stylesheets and test environment shims.
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css", "fake-indexeddb/auto"] }]
+  },
+  "overrides": [
+    {
+      // Dexie's `Collection.reverse()` flips query order and returns a new Collection;
+      // it is not `Array#reverse()`. All Dexie queries live in lib/db.ts.
+      "files": ["lib/db.ts"],
+      "rules": { "unicorn/no-array-reverse": "off" }
+    }
+  ],
   "env": {
     "builtin": true,
     "browser": true,
