@@ -1,3 +1,4 @@
+import { parseHttpUrl } from "./classifier/url";
 import { takeDragContext } from "./dragContext";
 import { imageFiles, pickLargestFromSrcset } from "./extractors/drag";
 import type { CapturePayload } from "../types/vault";
@@ -23,22 +24,35 @@ export function snapshotDataTransfer(dt: DataTransfer | null): DropSnapshot {
   };
 }
 
+/** Absolute http(s) or inline `data:` image URL; relative and other schemes are unusable here. */
+const usableImageUrl = (url: string | undefined) =>
+  url && (parseHttpUrl(url) || /^data:image\//i.test(url)) ? url : undefined;
+
 /**
  * Extract the dragged `<img>`/`<a>` from `text/html`. DOMParser documents are
  * inert (no script execution, no resource loads), and nothing is inserted.
+ * Relative or non-http URLs are dropped: outside the source page they would
+ * resolve against the extension's own origin (and `javascript:` must never be kept).
  */
-function parseDraggedHtml(html: string): Partial<CapturePayload> {
+export function parseDraggedHtml(
+  html: string,
+  parse: (html: string) => Document = (h) => new DOMParser().parseFromString(h, "text/html"),
+): Partial<CapturePayload> {
   if (!html) return {};
-  const doc = new DOMParser().parseFromString(html, "text/html");
+  const doc = parse(html);
   const img = doc.querySelector("img");
   const anchor = doc.querySelector<HTMLAnchorElement>("a[href]");
-  const src = img?.getAttribute("src") ?? undefined;
+  const src = usableImageUrl(img?.getAttribute("src") ?? undefined);
   const srcset = img?.getAttribute("srcset");
+  const imageUrl =
+    usableImageUrl(srcset && src ? pickLargestFromSrcset(srcset, src) : undefined) ?? src;
+  const linkUrl =
+    parseHttpUrl(anchor?.getAttribute("href") ?? undefined) && anchor?.getAttribute("href");
   return {
-    imageUrl: (srcset && src ? pickLargestFromSrcset(srcset, src) : undefined) ?? src,
-    imageAlt: img?.getAttribute("alt") ?? undefined,
-    linkUrl: anchor?.getAttribute("href") ?? undefined,
-    linkText: anchor?.textContent?.trim() || undefined,
+    imageUrl,
+    imageAlt: imageUrl ? (img?.getAttribute("alt") ?? undefined) : undefined,
+    linkUrl: linkUrl || undefined,
+    linkText: linkUrl ? anchor?.textContent?.trim() || undefined : undefined,
   };
 }
 

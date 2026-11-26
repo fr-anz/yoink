@@ -7,6 +7,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { parseHttpUrl } from "../lib/classifier/url";
 import type { ItemType, PostPlatform, SavedItem, VideoPlatform } from "../types/vault";
 
 export const TYPE_ICONS: Record<ItemType, LucideIcon> = {
@@ -39,8 +40,12 @@ export const sourceUrl = (item: SavedItem) => item.url ?? item.sourcePageUrl;
 /** Quote deep link when available, so the source opens scrolled to the passage. */
 export const openUrlFor = (item: SavedItem) => item.quoteMeta?.textFragmentUrl ?? sourceUrl(item);
 
+/**
+ * Open a saved URL in a new tab. Only http(s) is allowed: imported backups may
+ * carry any string, and a `javascript:` or `data:` URL must never navigate.
+ */
 export function openInNewTab(url: string | undefined) {
-  if (url) window.open(url, "_blank", "noopener");
+  if (parseHttpUrl(url)) window.open(url, "_blank", "noopener");
 }
 
 export function formatBytes(bytes: number): string {

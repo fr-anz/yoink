@@ -1,8 +1,9 @@
 import { beforeEach, expect, test } from "bun:test";
+import { Window } from "happy-dom";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 
 import { bufferDragContext } from "./dragContext";
-import { payloadsFromSnapshot } from "./drop";
+import { parseDraggedHtml, payloadsFromSnapshot } from "./drop";
 
 beforeEach(() => fakeBrowser.reset());
 
@@ -50,4 +51,31 @@ test("side panel drops prefer the matching buffered dragstart context", async ()
       post: { platform: "x", bodyText: "hi", imageUrls: [] },
     },
   ]);
+});
+
+const parseWith = (html: string) => {
+  const { DOMParser } = new Window();
+  return parseDraggedHtml(
+    html,
+    (h) => new DOMParser().parseFromString(h, "text/html") as unknown as Document,
+  );
+};
+
+test("dragged HTML keeps absolute images and links, never relative or script URLs", () => {
+  expect(
+    parseWith(
+      '<a href="https://ex.com/post"><img src="https://cdn.ex.com/a.jpg" alt="A"> Post</a>',
+    ),
+  ).toEqual({
+    imageUrl: "https://cdn.ex.com/a.jpg",
+    imageAlt: "A",
+    linkUrl: "https://ex.com/post",
+    linkText: "Post",
+  });
+  // Relative paths would resolve against chrome-extension://; javascript: must never be stored.
+  expect(
+    parseWith(
+      '<img src="x" onerror="alert(1)"><a href="javascript:alert(1)">click</a><script>alert(2)</script>',
+    ),
+  ).toEqual({ imageUrl: undefined, imageAlt: undefined, linkUrl: undefined, linkText: undefined });
 });
