@@ -15,6 +15,8 @@
     "build": "wxt build",
     "build:firefox": "wxt build -b firefox",
     "zip": "wxt zip",
+    "e2e": "wxt build && bun test --timeout 60000 ./e2e/extension.e2e.ts",
+    "e2e:headed": "HEADED=1 bun run e2e",
     "prepare": "wxt prepare && lefthook install"
   },
   "dependencies": {
@@ -34,6 +36,7 @@
     "lefthook": "2.2.2",
     "oxfmt": "0.79.0",
     "oxlint": "1.94.0",
+    "playwright": "1.65.1",
     "tailwindcss": "4.3.5",
     "wxt": "0.21.5"
   },

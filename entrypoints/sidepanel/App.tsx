@@ -84,8 +84,8 @@ export function App() {
 
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest("input, textarea, [contenteditable]")) return;
+      const { target } = e;
+      if (target instanceof Element && target.closest("input, textarea, [contenteditable]")) return;
       e.preventDefault();
       void capture(snapshotDataTransfer(e.clipboardData), "paste");
     };
