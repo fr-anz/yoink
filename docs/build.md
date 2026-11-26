@@ -10,7 +10,7 @@
 | Layer | Choice | Purpose |
 | :--- | :--- | :--- |
 | **Framework** | **WXT** (Vite + TypeScript) | MV3 extension build, HMR, Chrome `sidePanel` + Firefox `sidebarAction`, `createShadowRootUi` |
-| **UI** | **React 19** + **Tailwind CSS v4** + **Lucide React** | Side Panel, Full-Tab Dashboard, and Shadow DOM Floating Dock |
+| **UI** | **React 19** + **Tailwind CSS v4** + **Lucide React** | Side Panel and Full-Tab Dashboard. The Shadow DOM Floating Dock is plain DOM + CSS: it runs in every tab, so it stays framework-free to keep per-tab memory low |
 | **Database** | **Dexie.js** + `dexie-react-hooks` | IndexedDB (`items`, `blobs`, `categories`) + reactive `useLiveQuery` |
 | **Search** | **MiniSearch** | Fast local prefix/fuzzy full-text search persisted in IndexedDB |
 | **Virtualization** | **@tanstack/react-virtual** | 60fps scrolling for large image masonry & card lists |
@@ -29,7 +29,7 @@ PROJ-01/
 │   ├── background.ts              # MV3 service worker: capture pipeline, context menus, DNR referer rules
 │   ├── content/
 │   │   ├── index.ts               # dragstart listener, DOM context extractor, Shadow DOM dock mount
-│   │   └── FloatingDock.tsx       # Isolated dropzone UI + save/undo toast
+│   │   └── dock.ts                # Isolated dropzone UI + save/undo toast (plain DOM, no React)
 │   ├── sidepanel/                 # Native browser Side Panel (quick drop + compact library)
 │   └── dashboard/                 # Full-tab visual Library Dashboard + Settings
 ├── lib/

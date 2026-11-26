@@ -18,7 +18,7 @@
 }
 
 /* Dark palette: forced by the Dark theme setting, or following the OS unless Light is forced.
-   FloatingDock wraps everything in .root with data-theme from settings. */
+   dock.ts wraps everything in .root with data-theme from settings. */
 .root {
   display: contents;
 }
