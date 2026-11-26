@@ -8,7 +8,12 @@ import { CardShell, type CardContext } from "./CardActions";
 export function Favicon({ hash, className = "size-4" }: { hash?: string; className?: string }) {
   const src = useBlobUrl(hash);
   return src ? (
-    <img src={src} alt="" className={`${className} shrink-0 rounded-sm object-contain`} />
+    <img
+      decoding="async"
+      src={src}
+      alt=""
+      className={`${className} shrink-0 rounded-sm object-contain`}
+    />
   ) : (
     <Globe className={`${className} shrink-0 text-neutral-400`} />
   );
@@ -26,7 +31,13 @@ export function LinkCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
     >
       {thumb && (
         <div className="relative aspect-video overflow-hidden bg-neutral-100 dark:bg-neutral-800">
-          <img src={thumb} alt="" draggable={false} className="h-full w-full object-cover" />
+          <img
+            decoding="async"
+            src={thumb}
+            alt=""
+            draggable={false}
+            className="h-full w-full object-cover"
+          />
           {video && (
             <>
               <span className="absolute inset-0 m-auto flex size-11 items-center justify-center rounded-full bg-black/60 text-white">

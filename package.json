@@ -17,6 +17,7 @@
     "zip": "wxt zip",
     "e2e": "wxt build && bun test --timeout 60000 ./e2e/extension.e2e.ts",
     "e2e:headed": "HEADED=1 bun run e2e",
+    "e2e:scale": "wxt build && bun test --timeout 180000 ./e2e/scale.e2e.ts",
     "prepare": "wxt prepare && lefthook install"
   },
   "dependencies": {

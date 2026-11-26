@@ -20,6 +20,7 @@ export function ImageCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) 
       <div style={{ aspectRatio: `1 / ${imageRatio(item)}` }}>
         {src && (
           <img
+            decoding="async"
             src={src}
             alt={item.imageMeta?.altText ?? ""}
             draggable={false}

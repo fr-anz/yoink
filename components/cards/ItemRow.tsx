@@ -43,7 +43,13 @@ export function ItemRow({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
     >
       <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-neutral-100 text-neutral-500 dark:bg-neutral-800">
         {thumb ? (
-          <img src={thumb} alt="" draggable={false} className="h-full w-full object-cover" />
+          <img
+            decoding="async"
+            src={thumb}
+            alt=""
+            draggable={false}
+            className="h-full w-full object-cover"
+          />
         ) : (
           <Icon size={16} />
         )}

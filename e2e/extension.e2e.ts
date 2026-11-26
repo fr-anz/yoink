@@ -114,6 +114,29 @@ async function dockOpensFor(source: Locator, screenshot?: string): Promise<boole
 
 const byTitle = (items: SavedItem[], title: string) => items.filter((i) => i.title === title);
 
+/** Poll a condition (Bun's expect has no `poll`). */
+async function expectEventually(check: () => boolean, timeout = 10_000): Promise<void> {
+  const deadline = Date.now() + timeout;
+  const tick = async (): Promise<void> => {
+    if (check()) return;
+    if (Date.now() > deadline) throw new Error("condition not met in time");
+    await Bun.sleep(50);
+    return tick();
+  };
+  return tick();
+}
+
+/** Uncaught errors and CSP violations in extension pages; asserted empty at the end of the run. */
+const pageProblems: string[] = [];
+function watchExtensionPage(p: Page) {
+  const isExtension = () => p.url().startsWith("chrome-extension://");
+  p.on("pageerror", (e) => isExtension() && pageProblems.push(`${p.url()}: ${e.message}`));
+  p.on("console", (m) => {
+    if (isExtension() && /Content Security Policy|Refused to/.test(m.text()))
+      pageProblems.push(`${p.url()}: ${m.text()}`);
+  });
+}
+
 beforeAll(async () => {
   mkdirSync(ARTIFACTS, { recursive: true });
   site = startServer();
@@ -123,6 +146,7 @@ beforeAll(async () => {
     viewport: { width: 1100, height: 900 },
     args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
   });
+  ctx.on("page", watchExtensionPage);
   sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker"));
   extensionId = new URL(sw.url()).host;
   page = await ctx.newPage();
@@ -643,5 +667,146 @@ describe("settings, theme and backup", () => {
     expect(byId(after.items)).toEqual(byId(before.items));
     expect(blobKey(after.blobs)).toEqual(blobKey(before.blobs));
     await settings.screenshot({ path: `${ARTIFACTS}/settings-storage.png`, fullPage: true });
+  });
+});
+
+const pwned = (p: Page) =>
+  p.evaluate(() => ({
+    flag: (window as unknown as { pwnedFlag?: number }).pwnedFlag,
+    handlers: document.querySelectorAll("[onerror],[onload],[onmouseover]").length,
+    scripts: [...document.scripts].filter((s) => !s.src).length,
+  }));
+
+describe("release hardening", () => {
+  const EVIL_HTML =
+    '<img src="x" onerror="window.pwnedFlag=1"><script>window.pwnedFlag=2</script>' +
+    '<b onmouseover="window.pwnedFlag=3">Hostile</b> markup';
+  const EVIL_SVG =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" onload="top.pwnedFlag=4">' +
+    '<script>top.pwnedFlag=5</script><rect width="40" height="40" fill="teal"/></svg>';
+
+  test("hostile text/html and a scripted SVG are stored inert and never execute", async () => {
+    const panel = await ctx.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+    await panel.getByRole("heading", { name: "ExtDrop" }).waitFor();
+    await panel.evaluate(
+      ({ html, svg }) => {
+        const root = document.querySelector("#root > div")!;
+        const drop = (dt: DataTransfer) => {
+          for (const type of ["dragover", "drop"])
+            root.dispatchEvent(
+              new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }),
+            );
+        };
+        const htmlDrop = new DataTransfer();
+        htmlDrop.setData("text/html", html);
+        htmlDrop.setData("text/plain", "Hostile markup");
+        drop(htmlDrop);
+        const fileDrop = new DataTransfer();
+        fileDrop.items.add(new File([svg], "evil.svg", { type: "image/svg+xml" }));
+        setTimeout(() => drop(fileDrop), 300);
+      },
+      { html: EVIL_HTML, svg: EVIL_SVG },
+    );
+    await panel.getByText("Saved to Images").waitFor();
+    const { items } = await vault();
+    const quote = items.find((i) => i.quoteMeta?.text.includes("Hostile"));
+    expect(quote?.quoteMeta?.text).not.toContain("<");
+    expect(JSON.stringify(quote)).not.toContain("onerror");
+    expect(byTitle(items, "evil.svg")[0]?.imageMeta?.mimeType).toBe("image/svg+xml");
+
+    // Render both in the Dashboard, including the full-resolution SVG in the lightbox.
+    const dash = await ctx.newPage();
+    await dash.goto(`chrome-extension://${extensionId}/dashboard.html`);
+    await dash.getByRole("article", { name: "evil.svg" }).click();
+    const full = dash.getByRole("dialog").locator("img").first();
+    await full.waitFor();
+    await dash.waitForFunction(() => {
+      const img = document.querySelector<HTMLImageElement>("[role=dialog] img");
+      return img?.complete && img.naturalWidth > 0;
+    });
+    await dash.keyboard.press("Escape");
+    const clean = { flag: undefined, handlers: 0, scripts: 0 };
+    expect(await Promise.all([pwned(panel), pwned(dash)])).toEqual([clean, clean]);
+    await panel.close();
+    await dash.close();
+  });
+
+  test("every saved type renders offline in the Dashboard", async () => {
+    const dash = await ctx.newPage();
+    await ctx.setOffline(true);
+    try {
+      await dash.goto(`chrome-extension://${extensionId}/dashboard.html`);
+      await dash.getByRole("article").first().waitFor();
+      // Views are visited one after another (each click re-renders the canvas).
+      const visit = async (navs: string[]): Promise<void> => {
+        const [nav, ...rest] = navs;
+        if (!nav) return;
+        await dash
+          .getByRole("navigation", { name: "Library" })
+          .getByRole("button", { name: new RegExp(`^${nav}`) })
+          .click();
+        await dash.getByRole("article").first().waitFor();
+        // Every image on the canvas (thumbnails, favicons, attachments) comes from a local blob.
+        await dash.waitForFunction(
+          () =>
+            [...document.querySelectorAll<HTMLImageElement>("main img")].every(
+              (i) => i.complete && i.naturalWidth > 0,
+            ),
+          undefined,
+          { timeout: 10_000 },
+        );
+        return visit(rest);
+      };
+      await visit(["Images", "Posts", "Links", "Videos", "Quotes"]);
+    } finally {
+      await ctx.setOffline(false);
+      await dash.close();
+    }
+  });
+
+  test("captures keep working after the service worker is terminated", async () => {
+    // Stop the extension worker exactly like chrome://serviceworker-internals "Stop" does.
+    const cdp = await ctx.newCDPSession(page);
+    type Version = { versionId: string; scriptURL: string; runningStatus: string };
+    const versions: Version[] = [];
+    cdp.on("ServiceWorker.workerVersionUpdated", (e: { versions: Version[] }) =>
+      versions.push(...e.versions),
+    );
+    await cdp.send("ServiceWorker.enable");
+    const ours = () =>
+      versions.filter((v) => v.scriptURL.startsWith(`chrome-extension://${extensionId}/`));
+    await expectEventually(() => ours().some((v) => v.runningStatus === "running"));
+    await cdp.send("ServiceWorker.stopWorker", { versionId: ours().at(-1)!.versionId });
+    await expectEventually(() => ours().at(-1)?.runningStatus === "stopped");
+
+    await page.bringToFront();
+    await page.evaluate(() => {
+      const a = Object.assign(document.createElement("a"), {
+        id: "fresh",
+        href: "https://example.com/after-restart",
+        textContent: "After restart",
+      });
+      document.body.prepend(a);
+    });
+    // The dock's message wakes a new worker, which saves the drop.
+    await dragToDock(page.locator("#fresh"));
+    await toast("Saved to Links");
+    sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker"));
+    expect((await vault()).items.some((i) => i.url === "https://example.com/after-restart")).toBe(
+      true,
+    );
+    // No Referer rule from the stopped worker is left behind.
+    expect(
+      await sw.evaluate(async () => {
+        type Rules = { getSessionRules(): Promise<unknown[]> };
+        const api = (globalThis as unknown as { chrome: { declarativeNetRequest: Rules } }).chrome;
+        return (await api.declarativeNetRequest.getSessionRules()).length;
+      }),
+    ).toBe(0);
+  });
+
+  test("no uncaught errors or CSP violations in any extension page during the run", () => {
+    expect(pageProblems).toEqual([]);
   });
 });
