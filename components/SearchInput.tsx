@@ -1,6 +1,8 @@
 import { Search, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import { field } from "./ui/styles";
+
 const isEditable = (target: EventTarget | null) =>
   target instanceof Element &&
   Boolean(target.closest("input, textarea, select, [contenteditable]"));
@@ -34,7 +36,7 @@ export function SearchInput({
     <div className={`relative ${className}`}>
       <Search
         size={14}
-        className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-neutral-400"
+        className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3"
       />
       <input
         ref={ref}
@@ -51,7 +53,7 @@ export function SearchInput({
         aria-label="Search library"
         aria-keyshortcuts="/"
         spellCheck={false}
-        className="w-full rounded-lg border border-neutral-200 bg-white py-1.5 pr-7 pl-8 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 [&::-webkit-search-cancel-button]:hidden"
+        className={`${field()} w-full pr-8 pl-9 [&::-webkit-search-cancel-button]:hidden`}
       />
       {value ? (
         <button
@@ -61,12 +63,12 @@ export function SearchInput({
             onChange("");
             ref.current?.focus();
           }}
-          className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
+          className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-lg p-1 text-ink-3 transition-colors hover:bg-tray hover:text-ink"
         >
           <X size={14} />
         </button>
       ) : (
-        <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border border-neutral-200 px-1 font-sans text-[10px] text-neutral-400 dark:border-neutral-700">
+        <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded-md bg-raised px-1.5 py-px font-sans text-[10px] text-ink-3 shadow-raised">
           /
         </kbd>
       )}

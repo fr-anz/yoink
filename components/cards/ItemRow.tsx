@@ -30,7 +30,7 @@ export function rowSubtitle(item: SavedItem): string {
   }
 }
 
-/** Compact one-line row for any type (List layout, Side Panel). */
+/** Compact one-line row for any type (List layout, Side Panel). Hover lifts the row onto a card. */
 export function ItemRow({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
   const thumb = useBlobUrl(item.thumbnailHash ?? item.primaryMediaHash);
   const Icon = TYPE_ICONS[item.type];
@@ -38,10 +38,10 @@ export function ItemRow({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
     <CardShell
       item={item}
       ctx={ctx}
-      actionsClassName="absolute top-1/2 right-2 -translate-y-1/2"
-      className="flex h-full items-center gap-3 rounded-lg px-2 hover:bg-neutral-100 dark:hover:bg-neutral-900"
+      variant="row"
+      className="flex h-full items-center gap-3 rounded-xl px-2 hover:bg-raised hover:shadow-raised"
     >
-      <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-neutral-100 text-neutral-500 dark:bg-neutral-800">
+      <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-tray text-ink-3 shadow-inset">
         {thumb ? (
           <img
             decoding="async"
@@ -56,7 +56,7 @@ export function ItemRow({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{item.title}</p>
-        <p className="flex items-center gap-1.5 truncate text-xs text-neutral-500">
+        <p className="flex items-center gap-1.5 truncate text-xs text-ink-3">
           {item.faviconHash && <Favicon hash={item.faviconHash} className="size-3.5" />}
           <span className="truncate">{rowSubtitle(item)}</span>
         </p>

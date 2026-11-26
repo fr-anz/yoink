@@ -12,14 +12,14 @@ export function Favicon({ hash, className = "size-4" }: { hash?: string; classNa
       decoding="async"
       src={src}
       alt=""
-      className={`${className} shrink-0 rounded-sm object-contain`}
+      className={`${className} shrink-0 rounded-[4px] object-contain`}
     />
   ) : (
-    <Globe className={`${className} shrink-0 text-neutral-400`} />
+    <Globe className={`${className} shrink-0 text-ink-3`} />
   );
 }
 
-/** Link or video preview card: thumbnail, local favicon, domain, title and snippet. */
+/** Link or video preview: the preview image inset in the card, then source, title and snippet. */
 export function LinkCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
   const thumb = useBlobUrl(item.thumbnailHash);
   const video = item.type === "video" ? item.videoMeta : undefined;
@@ -27,10 +27,10 @@ export function LinkCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
     <CardShell
       item={item}
       ctx={ctx}
-      className="overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900"
+      className="overflow-hidden rounded-2xl bg-raised p-1.5 shadow-raised"
     >
       {thumb && (
-        <div className="relative aspect-video overflow-hidden bg-neutral-100 dark:bg-neutral-800">
+        <div className="relative aspect-video overflow-hidden rounded-[11px] bg-tray">
           <img
             decoding="async"
             src={thumb}
@@ -40,11 +40,11 @@ export function LinkCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
           />
           {video && (
             <>
-              <span className="absolute inset-0 m-auto flex size-11 items-center justify-center rounded-full bg-black/60 text-white">
-                <Play size={18} className="translate-x-px" fill="currentColor" />
+              <span className="absolute inset-0 m-auto flex size-11 items-center justify-center rounded-full bg-black/35 text-white ring-1 ring-white/30 backdrop-blur-md transition-transform duration-200 ease-spring group-hover:scale-110">
+                <Play size={17} className="translate-x-px" fill="currentColor" />
               </span>
               {video.timestampSeconds ? (
-                <span className="absolute right-2 bottom-2 rounded bg-black/75 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">
+                <span className="absolute right-2 bottom-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums backdrop-blur-md">
                   {formatTimestamp(video.timestampSeconds)}
                 </span>
               ) : null}
@@ -52,21 +52,19 @@ export function LinkCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
           )}
         </div>
       )}
-      <div className="flex flex-col gap-1.5 p-3">
-        <div className="flex items-center gap-1.5 text-xs text-neutral-500">
-          <Favicon hash={item.faviconHash} />
+      <div className="flex flex-col gap-1 px-2 pt-2.5 pb-2">
+        <p className="line-clamp-2 text-sm leading-snug font-semibold">{item.title}</p>
+        {item.description && (
+          <p className="line-clamp-2 text-xs leading-relaxed text-ink-2">{item.description}</p>
+        )}
+        <div className="mt-1 flex items-center gap-1.5 text-xs text-ink-3">
+          <Favicon hash={item.faviconHash} className="size-3.5" />
           <span className="truncate">
             {video
               ? [PLATFORM_LABELS[video.platform], video.channelName].filter(Boolean).join(" · ")
               : item.domain}
           </span>
         </div>
-        <p className="line-clamp-2 text-sm leading-snug font-semibold">{item.title}</p>
-        {item.description && (
-          <p className="line-clamp-2 text-xs leading-relaxed text-neutral-500">
-            {item.description}
-          </p>
-        )}
       </div>
     </CardShell>
   );

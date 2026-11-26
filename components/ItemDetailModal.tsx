@@ -7,16 +7,17 @@ import {
   ExternalLink,
   Link as LinkIcon,
   Pin,
+  PinOff,
   RotateCcw,
   Trash2,
   X,
   ZoomIn,
-  ZoomOut,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { copyImage, copyText, downloadBlob } from "./actions";
-import { Avatar, PlatformBadge } from "./cards/PostCard";
+import { CategoryGlyph } from "./cards/CardActions";
+import { Avatar } from "./cards/PostCard";
 import {
   formatBytes,
   formatDate,
@@ -25,7 +26,9 @@ import {
   openUrlFor,
   PLATFORM_LABELS,
   sourceUrl,
+  TYPE_ICONS,
 } from "./itemMeta";
+import { button, field, selectField } from "./ui/styles";
 import { useBlobUrl } from "../hooks/useBlobUrl";
 import {
   db,
@@ -44,32 +47,69 @@ interface Props {
   siblings: readonly SavedItem[];
   categories: readonly UserCategory[];
   onNavigate: (item: SavedItem) => void;
-  onClose: () => void;
+  /** `instant` skips the shrink-back animation (the item is leaving the view). */
+  onClose: (options?: { instant?: boolean }) => void;
   notify: (notice: Notice) => void;
 }
 
-/** Loads the full-resolution original on demand (thumbnails are used everywhere else). */
-function FullImage({ hash, alt }: { hash?: string; alt: string }) {
-  const src = useBlobUrl(hash);
+/**
+ * The full-resolution original, loaded on demand (thumbnails are used everywhere
+ * else). The thumbnail shows first so the viewer never opens empty, and the box
+ * is sized from the stored dimensions so the swap to full resolution does not jump.
+ */
+function FullImage({
+  hash,
+  placeholder,
+  alt,
+  size,
+  hero = false,
+}: {
+  hash?: string;
+  placeholder?: string;
+  alt: string;
+  size?: { width: number; height: number };
+  hero?: boolean;
+}) {
+  const full = useBlobUrl(hash);
+  const thumb = useBlobUrl(full ? undefined : placeholder);
+  const src = full ?? thumb;
   const [zoomed, setZoomed] = useState(false);
   if (!src) return null;
+  const fit: CSSProperties | undefined =
+    size?.width && size.height && !zoomed
+      ? {
+          width: `min(100%, calc((100vh - 5rem) * ${size.width / size.height}), ${size.width}px)`,
+          aspectRatio: `${size.width} / ${size.height}`,
+        }
+      : undefined;
   return (
     <div className={`relative h-full w-full ${zoomed ? "overflow-auto" : "overflow-hidden"}`}>
       <button
         type="button"
         onClick={() => setZoomed((z) => !z)}
         aria-label={zoomed ? "Fit to screen" : "Zoom to full size"}
-        className={`flex min-h-full min-w-full items-center justify-center ${zoomed ? "cursor-zoom-out" : "cursor-zoom-in"}`}
+        className={`flex min-h-full min-w-full items-center justify-center outline-none ${zoomed ? "cursor-zoom-out" : "cursor-zoom-in"}`}
       >
-        <img
-          src={src}
-          alt={alt}
-          className={zoomed ? "max-w-none" : "max-h-[calc(100vh-4rem)] max-w-full object-contain"}
-        />
+        <span className="relative inline-flex max-h-full max-w-full" style={fit}>
+          <img
+            src={src}
+            alt={alt}
+            data-hero={hero && !zoomed ? "" : undefined}
+            className={
+              zoomed
+                ? "max-w-none"
+                : fit
+                  ? "h-auto w-full rounded-2xl object-cover shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]"
+                  : "max-h-[calc(100vh-5rem)] max-w-full rounded-2xl object-contain shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]"
+            }
+          />
+          {!zoomed && (
+            <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-lg bg-black/45 p-1.5 text-white/85 backdrop-blur-md">
+              <ZoomIn size={14} />
+            </span>
+          )}
+        </span>
       </button>
-      <span className="pointer-events-none absolute right-3 bottom-3 rounded-md bg-black/60 p-1.5 text-white">
-        {zoomed ? <ZoomOut size={14} /> : <ZoomIn size={14} />}
-      </span>
     </div>
   );
 }
@@ -89,7 +129,7 @@ function GalleryThumb({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`size-14 shrink-0 overflow-hidden rounded-md ring-2 ${active ? "ring-white" : "ring-transparent opacity-70 hover:opacity-100"}`}
+      className={`size-14 shrink-0 overflow-hidden rounded-xl ring-2 transition-[opacity,transform] duration-150 ${active ? "scale-105 ring-white" : "opacity-60 ring-transparent hover:opacity-100"}`}
     >
       {src && <img src={src} alt="" className="h-full w-full object-cover" />}
     </button>
@@ -101,12 +141,21 @@ function Media({ item }: { item: SavedItem }) {
   const preview = useBlobUrl(item.type === "image" ? undefined : item.thumbnailHash);
   const attachments = Array.from(new Set(item.postMeta?.attachmentHashes ?? []));
 
-  if (item.type === "image") return <FullImage hash={item.primaryMediaHash} alt={item.title} />;
+  if (item.type === "image")
+    return (
+      <FullImage
+        hash={item.primaryMediaHash}
+        placeholder={item.thumbnailHash}
+        alt={item.title}
+        size={item.imageMeta}
+        hero
+      />
+    );
   if (attachments.length) {
     return (
       <div className="flex h-full w-full flex-col">
         <div className="min-h-0 flex-1">
-          <FullImage hash={attachments[index]} alt={`Attachment ${index + 1}`} />
+          <FullImage key={index} hash={attachments[index]} alt={`Attachment ${index + 1}`} />
         </div>
         {attachments.length > 1 && (
           <div className="flex justify-center gap-2 p-3">
@@ -125,22 +174,26 @@ function Media({ item }: { item: SavedItem }) {
   }
   if (item.type === "quote") {
     return (
-      <blockquote className="max-w-2xl p-10 font-serif text-2xl leading-relaxed whitespace-pre-line text-white/90">
+      <blockquote className="max-w-2xl animate-rise p-10 font-serif text-2xl leading-relaxed whitespace-pre-line text-white/90">
         “{item.quoteMeta?.text}”
       </blockquote>
     );
   }
   if (item.type === "post") {
     return (
-      <p className="max-w-2xl p-10 text-lg leading-relaxed whitespace-pre-line text-white/90">
+      <p className="max-w-2xl animate-rise p-10 text-lg leading-relaxed whitespace-pre-line text-white/90">
         {item.postMeta?.bodyText || item.title}
       </p>
     );
   }
   return preview ? (
-    <img src={preview} alt="" className="max-h-[70vh] max-w-full rounded-lg object-contain" />
+    <img
+      src={preview}
+      alt=""
+      className="max-h-[70vh] max-w-full animate-rise rounded-2xl object-contain shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]"
+    />
   ) : (
-    <p className="p-10 text-center text-white/60">{item.description ?? item.url}</p>
+    <p className="animate-rise p-10 text-center text-white/60">{item.description ?? item.url}</p>
   );
 }
 
@@ -159,11 +212,7 @@ function ActionButton({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-        tone === "danger"
-          ? "border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40"
-          : "border-neutral-200 hover:bg-neutral-100 dark:border-neutral-800 dark:hover:bg-neutral-800"
-      }`}
+      className={button(tone === "danger" ? "danger" : "secondary", "sm", "start")}
     >
       {icon}
       {label}
@@ -175,8 +224,14 @@ function ActionButton({
 const row = (label: string, value: string | number | false | undefined | null) =>
   value ? ([label, String(value)] as [string, string]) : undefined;
 
-const fieldClass =
-  "w-full rounded-md border border-neutral-200 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-neutral-800 dark:bg-neutral-950";
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-[11px] font-medium text-ink-3">{title}</h3>
+      {children}
+    </section>
+  );
+}
 
 function DetailPanel({
   item,
@@ -186,7 +241,7 @@ function DetailPanel({
 }: {
   item: SavedItem;
   categories: readonly UserCategory[];
-  onClose: () => void;
+  onClose: Props["onClose"];
   notify: Props["notify"];
 }) {
   const [title, setTitle] = useState(item.title);
@@ -195,6 +250,7 @@ function DetailPanel({
   const trashed = item.deletedAt != null;
   const url = sourceUrl(item);
   const mediaHash = item.primaryMediaHash ?? item.postMeta?.attachmentHashes[0];
+  const TypeIcon = TYPE_ICONS[item.type];
 
   const run = (label: string, action: () => Promise<unknown>) =>
     void action().then(
@@ -205,7 +261,6 @@ function DetailPanel({
 
   const video = item.videoMeta;
   const meta = [
-    row("Type", TYPE_LABELS[item.type] + (item.typeOverriddenByUser ? " (set manually)" : "")),
     row("Domain", item.domain),
     row("Platform", item.postMeta && PLATFORM_LABELS[item.postMeta.platform]),
     row(
@@ -233,10 +288,10 @@ function DetailPanel({
   ].filter((r): r is [string, string] => Boolean(r));
 
   return (
-    <aside className="flex w-full max-w-sm shrink-0 flex-col overflow-y-auto border-l border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
-      <div className="flex items-center justify-between gap-2 border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
-        <div className="flex min-w-0 items-center gap-2">
-          {item.postMeta && (
+    <aside className="m-2 ml-0 flex w-full max-w-[360px] shrink-0 animate-rise flex-col overflow-hidden rounded-[22px] bg-raised text-ink shadow-float">
+      <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {item.postMeta ? (
             <>
               <Avatar
                 hash={item.postMeta.authorAvatarHash}
@@ -244,70 +299,93 @@ function DetailPanel({
               />
               <div className="min-w-0 text-sm">
                 <p className="truncate font-semibold">{item.postMeta.authorName}</p>
-                <p className="truncate text-xs text-neutral-500">{item.postMeta.authorHandle}</p>
+                <p className="truncate text-xs text-ink-3">{item.postMeta.authorHandle}</p>
               </div>
             </>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-tray px-2.5 py-1 text-xs font-medium text-ink-2">
+              <TypeIcon size={12} />
+              {TYPE_LABELS[item.type].replace(/s$/, "")}
+            </span>
           )}
-          {!item.postMeta && <PlatformBadge label={TYPE_LABELS[item.type]} />}
         </div>
         <button
           type="button"
           aria-label="Close"
-          onClick={onClose}
-          className="rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          onClick={() => onClose()}
+          className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-tray text-ink-2 transition-colors hover:bg-tray-strong hover:text-ink"
         >
-          <X size={16} />
+          <X size={15} />
         </button>
       </div>
 
-      <div className="flex flex-col gap-4 p-4">
-        <label className="flex flex-col gap-1 text-xs font-medium text-neutral-500">
-          Title
-          <input
-            className={fieldClass}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            onBlur={() => {
-              const next = title.trim();
-              if (next && next !== item.title) void updateItem(db, item.id, { title: next });
-              else setTitle(item.title);
-            }}
-          />
-        </label>
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4">
+        <textarea
+          aria-label="Title"
+          // Fallback height where `field-sizing: content` is unsupported (Firefox).
+          rows={Math.min(3, Math.ceil(title.length / 30) || 1)}
+          className="field-sizing-content -mx-2 resize-none rounded-lg bg-transparent px-2 py-1 text-lg leading-snug font-semibold outline-none transition-colors hover:bg-tray focus:bg-tray"
+          value={title}
+          onChange={(e) => setTitle(e.target.value.replace(/\n/g, " "))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
+          onBlur={() => {
+            const next = title.trim();
+            if (next && next !== item.title) void updateItem(db, item.id, { title: next });
+            else setTitle(item.title);
+          }}
+        />
 
-        <label className="flex flex-col gap-1 text-xs font-medium text-neutral-500">
-          Type
-          <select
-            className={fieldClass}
-            value={item.type}
-            onChange={(e) => void updateItem(db, item.id, { type: e.target.value as ItemType })}
-          >
-            {ITEM_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {TYPE_LABELS[t]}
-              </option>
-            ))}
-          </select>
-        </label>
+        {(url || mediaHash || !trashed) && (
+          <div className="flex flex-col gap-2">
+            {url && (
+              <button
+                type="button"
+                onClick={() => openInNewTab(openUrlFor(item))}
+                className={`${button("primary", "md")} w-full`}
+              >
+                <ExternalLink size={14} /> Open Source
+              </button>
+            )}
+            <div className="grid grid-cols-2 gap-1.5">
+              {mediaHash && (
+                <>
+                  <ActionButton
+                    icon={<Copy size={13} />}
+                    label="Copy Image"
+                    onClick={() => run("Image copied", () => copyImage(item))}
+                  />
+                  <ActionButton
+                    icon={<Download size={13} />}
+                    label="Download Original"
+                    onClick={() =>
+                      run("Download started", () => downloadBlob(mediaHash, item.title))
+                    }
+                  />
+                </>
+              )}
+              {url && (
+                <ActionButton
+                  icon={<LinkIcon size={13} />}
+                  label="Copy URL"
+                  onClick={() => run("URL copied", () => copyText(url))}
+                />
+              )}
+              {!trashed && (
+                <ActionButton
+                  icon={item.isPinned ? <PinOff size={13} /> : <Pin size={13} />}
+                  label={item.isPinned ? "Unpin" : "Pin"}
+                  onClick={() => void updateItem(db, item.id, { isPinned: !item.isPinned })}
+                />
+              )}
+            </div>
+          </div>
+        )}
 
-        <label className="flex flex-col gap-1 text-xs font-medium text-neutral-500">
-          Notes
-          <textarea
-            className={`${fieldClass} min-h-24 resize-y`}
-            placeholder="Add a personal note…"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            onBlur={() => {
-              if (notes !== (item.userNotes ?? ""))
-                void updateItem(db, item.id, { userNotes: notes });
-            }}
-          />
-        </label>
-
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-neutral-500">Categories</span>
+        <Section title="Categories">
           {categories.length === 0 ? (
-            <p className="text-xs text-neutral-500">Create a category in the sidebar first.</p>
+            <p className="text-xs text-ink-3">Create a category in the sidebar first.</p>
           ) : (
             <div className="flex flex-wrap gap-1.5">
               {categories.map((c) => {
@@ -318,102 +396,105 @@ function DetailPanel({
                     type="button"
                     aria-pressed={on}
                     onClick={() => void setCategoryOnItems(db, [item.id], c.id, { remove: on })}
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors ${
-                      on
-                        ? "border-transparent text-white"
-                        : "border-neutral-200 text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                    className={`inline-flex h-7 items-center gap-1.5 rounded-full pr-2.5 pl-1 text-xs font-medium transition-[background-color,color,transform] duration-150 active:scale-95 ${
+                      on ? "text-white shadow-raised" : "bg-tray text-ink-2 hover:bg-tray-strong"
                     }`}
-                    style={on ? { backgroundColor: c.color || "#2563eb" } : undefined}
+                    style={on ? { backgroundColor: c.color || "#525252" } : undefined}
                   >
-                    <span>{c.icon}</span>
+                    {on ? (
+                      <span className="flex size-5 items-center justify-center rounded-full bg-white/20 text-[11px]">
+                        {c.icon || "📁"}
+                      </span>
+                    ) : (
+                      <CategoryGlyph category={c} />
+                    )}
                     {c.name}
                   </button>
                 );
               })}
             </div>
           )}
-        </div>
+        </Section>
 
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
-          {meta.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-neutral-500">{label}</dt>
-              <dd className="min-w-0 truncate" title={value}>
-                {value}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <Section title="Notes">
+          <textarea
+            aria-label="Notes"
+            className={`${field("area")} min-h-24 resize-y leading-relaxed`}
+            placeholder="Add a personal note…"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            onBlur={() => {
+              if (notes !== (item.userNotes ?? ""))
+                void updateItem(db, item.id, { userNotes: notes });
+            }}
+          />
+        </Section>
 
-        <div className="flex flex-wrap gap-1.5">
-          {mediaHash && (
-            <>
-              <ActionButton
-                icon={<Copy size={13} />}
-                label="Copy Image"
-                onClick={() => run("Image copied", () => copyImage(item))}
-              />
-              <ActionButton
-                icon={<Download size={13} />}
-                label="Download Original"
-                onClick={() => run("Download started", () => downloadBlob(mediaHash, item.title))}
-              />
-            </>
-          )}
-          {url && (
-            <>
-              <ActionButton
-                icon={<LinkIcon size={13} />}
-                label="Copy URL"
-                onClick={() => run("URL copied", () => copyText(url))}
-              />
-              <ActionButton
-                icon={<ExternalLink size={13} />}
-                label="Open Source"
-                onClick={() => openInNewTab(openUrlFor(item))}
-              />
-            </>
-          )}
-          {!trashed && (
-            <ActionButton
-              icon={<Pin size={13} />}
-              label={item.isPinned ? "Unpin" : "Pin"}
-              onClick={() => void updateItem(db, item.id, { isPinned: !item.isPinned })}
-            />
-          )}
-        </div>
+        <Section title="Details">
+          <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-xs">
+            <dt className="text-ink-3">Type</dt>
+            <dd className="min-w-0">
+              <select
+                aria-label="Type"
+                className={`${selectField("sm")} w-full`}
+                value={item.type}
+                onChange={(e) => void updateItem(db, item.id, { type: e.target.value as ItemType })}
+              >
+                {ITEM_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {TYPE_LABELS[t]}
+                    {t === item.type && item.typeOverriddenByUser ? " (set manually)" : ""}
+                  </option>
+                ))}
+              </select>
+            </dd>
+            {meta.map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-ink-3">{label}</dt>
+                <dd className="min-w-0 truncate text-ink-2" title={value}>
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Section>
+      </div>
 
-        <div className="flex flex-wrap gap-1.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-          {trashed ? (
-            <>
-              <ActionButton
-                icon={<RotateCcw size={13} />}
-                label="Restore"
-                onClick={() => run("Restored", () => restoreItem(db, item.id))}
-              />
-              <ActionButton
-                tone="danger"
-                icon={<Trash2 size={13} />}
-                label={confirmDelete ? "Click again to delete forever" : "Delete Permanently"}
-                onClick={() => {
-                  if (!confirmDelete) return setConfirmDelete(true);
-                  onClose();
-                  run("Deleted permanently", () => hardDeleteItem(db, item.id));
-                }}
-              />
-            </>
-          ) : (
-            <ActionButton
-              tone="danger"
-              icon={<Trash2 size={13} />}
-              label="Move to Trash"
+      <div className="flex flex-wrap gap-1.5 border-t border-line px-3 py-3">
+        {trashed ? (
+          <>
+            <button
+              type="button"
+              className={button("secondary", "sm")}
+              onClick={() => run("Restored", () => restoreItem(db, item.id))}
+            >
+              <RotateCcw size={13} /> Restore
+            </button>
+            <button
+              type="button"
+              className={`${button("danger", "sm")} ${confirmDelete ? "bg-red-500/10" : ""}`}
               onClick={() => {
-                onClose();
-                run("Moved to Trash", () => moveToTrash(db, item.id));
+                if (!confirmDelete) return setConfirmDelete(true);
+                onClose({ instant: true });
+                run("Deleted permanently", () => hardDeleteItem(db, item.id));
               }}
-            />
-          )}
-        </div>
+            >
+              <Trash2 size={13} />
+              {confirmDelete ? "Click again to delete forever" : "Delete Permanently"}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className={button("danger", "sm")}
+            onClick={() => {
+              onClose({ instant: true });
+              run("Moved to Trash", () => moveToTrash(db, item.id));
+            }}
+          >
+            <Trash2 size={13} /> Move to Trash
+          </button>
+        )}
       </div>
     </aside>
   );
@@ -450,7 +531,7 @@ export function ItemDetailModal({
 
   // Deleted elsewhere (e.g. undo in the Side Panel).
   useEffect(() => {
-    if (item === null) onClose();
+    if (item === null) onClose({ instant: true });
   }, [item, onClose]);
   if (!item) return null;
 
@@ -460,7 +541,7 @@ export function ItemDetailModal({
         type="button"
         aria-label={label}
         onClick={() => onNavigate(target)}
-        className={`absolute top-1/2 ${side} z-10 -translate-y-1/2 rounded-full bg-black/50 p-2 text-white hover:bg-black/70`}
+        className={`absolute top-1/2 ${side} z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 backdrop-blur-md transition-[background-color,transform] duration-150 hover:bg-white/20 active:scale-95`}
       >
         {icon}
       </button>
@@ -471,18 +552,23 @@ export function ItemDetailModal({
       role="dialog"
       aria-modal="true"
       aria-label={item.title}
-      className="fixed inset-0 z-50 flex bg-black/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex animate-fade bg-neutral-950/80 backdrop-blur-md"
     >
       <div
-        className="relative flex min-w-0 flex-1 items-center justify-center"
+        className="relative flex min-w-0 flex-1 items-center justify-center px-16 py-6"
         onClick={(e) => e.target === e.currentTarget && onClose()}
       >
-        <button ref={closeRef} type="button" className="sr-only" onClick={onClose}>
+        <button ref={closeRef} type="button" className="sr-only" onClick={() => onClose()}>
           Close
         </button>
-        {nav(prev, "Previous item", <ChevronLeft size={20} />, "left-3")}
+        {nav(prev, "Previous item", <ChevronLeft size={20} />, "left-4")}
         <Media key={item.id} item={item} />
-        {nav(next, "Next item", <ChevronRight size={20} />, "right-3")}
+        {nav(next, "Next item", <ChevronRight size={20} />, "right-4")}
+        {siblings.length > 1 && index >= 0 && (
+          <span className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/70 tabular-nums backdrop-blur-md">
+            {index + 1} / {siblings.length}
+          </span>
+        )}
       </div>
       <DetailPanel
         key={item.id}

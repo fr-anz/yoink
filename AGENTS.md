@@ -32,6 +32,24 @@ Local-first MV3 browser extension (WXT + React + TS). Product and build plan: `d
 - Settings: read and update them in extension pages through `useSettings()` (`hooks/useSettings.ts`), which also applies the theme. Tailwind's `dark:` variant is class-based (`.dark` on `<html>`), and the dock uses `data-theme` on its `.root` wrapper. Only open stored URLs through `openInNewTab` (it allows http(s) only).
 - Shared UI lives in `components/` (cards, virtualized views, modals) and `hooks/` (`useCapture`, `useBlobUrl`), and both the Side Panel and the Dashboard use it. After any category mutation, call `syncDockCategories(db)` (`lib/categories.ts`): the dock and the "Save to Category" context menu read pinned categories from storage.
 
+## Design system
+
+The rule: **every element has a purpose.** Before you add a border, colour, shadow, animation, label or control, name its job. If you can't, leave it out.
+
+- **Depth comes from tone, not borders.** Extension pages use tokens from `assets/tailwind.css`. `canvas` is the app frame (sidebar). `sheet` is the rounded content surface. `raised` is for cards, controls and dialogs. `tray` is a recessed well for groups of controls and for editable fields. Separate layers with tone and the `shadow-raised` / `shadow-lift` / `shadow-float` / `shadow-inset` tokens. Use a hairline (`line`) only where content scrolls under a header.
+- **One accent: `ink`.** Use it only for what is selected, committed or primary: the primary button in a surface, active type filters, checked boxes, the selection bar, Quick Save in the dock. "Where you are" (the sidebar location, segmented controls) is a raised thumb on a tray, not ink. Red is for destructive actions only, and stays quiet until hovered.
+- **Colour comes from content.** Media, the quote card's paper tint, and a category's colour, which is its identity everywhere: `CategoryGlyph`, `FolderTile`, detail chips, the dock slot it fills on hover. Never use colour as decoration.
+- **Quiet chrome.** Secondary actions have no shape until hovered (`button("ghost")`, the card actions tray). Show a count where it helps you decide: hide zero counts, hide type chips that would not narrow the view, show chip counts.
+- **Motion keeps you oriented.** One element moves instead of crossfading:
+  - The selection thumb slides (`useIndicator`, `Segmented`).
+  - Cards move to their new place when the layout changes, and an image grows out of its card into the viewer (View Transitions, `components/ui/motion.ts`).
+  - Things arriving use `ease-out-soft`. Things following the pointer use `ease-spring`. Exits are quick and plain.
+  - Keep durations at 150–420 ms, and respect `prefers-reduced-motion`.
+  - Only name on-screen elements for a view transition (`nameVisibleItems`). Off-screen ones would fly over the chrome.
+- **Feedback never covers controls.** Status toasts move to the top edge while a dialog is open.
+- **Recipes, not overrides.** Use `button()`, `field()`, `selectField()`, `popover` and `menuItem` from `components/ui/styles.ts`, and pick the variant you need through their options. Don't append a utility that sets the same property as the recipe (for example `${field()} h-auto`): two Tailwind classes for one property resolve by stylesheet order, not by their order in the string.
+- **Dock CSS** (`dock.css`) mirrors these tokens as `--dock-*` variables in plain CSS.
+
 ## Quality gate (CI == pre-commit)
 
 `bun check` is the single gate. It runs `scripts/check.ts`, which runs these in parallel and reports **every** failure with a fix command:

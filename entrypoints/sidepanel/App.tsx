@@ -1,11 +1,18 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { FileText, Library, SearchX, Settings, Upload } from "lucide-react";
+import { ArrowDownToLine, FileText, Library, SearchX, Settings } from "lucide-react";
 import { useDeferredValue, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 
-import { ITEM_DRAG_TYPE, type CardContext } from "../../components/cards/CardActions";
+import {
+  CategoryGlyph,
+  ITEM_DRAG_TYPE,
+  type CardContext,
+} from "../../components/cards/CardActions";
 import { openInNewTab, openUrlFor } from "../../components/itemMeta";
 import { SearchInput } from "../../components/SearchInput";
 import { StatusBar } from "../../components/StatusBar";
+import { EmptyState } from "../../components/ui/EmptyState";
+import { button } from "../../components/ui/styles";
+import { useIndicator } from "../../components/ui/useIndicator";
 import { LibraryCanvas } from "../../components/views/VirtualViews";
 import { useCapture } from "../../hooks/useCapture";
 import { useSearch } from "../../hooks/useSearch";
@@ -22,31 +29,6 @@ const NO_CATEGORIES: UserCategory[] = [];
 
 /** Dragging a saved card around the panel is not a new capture. */
 const internal = (e: DragEvent) => e.dataTransfer.types.includes(ITEM_DRAG_TYPE);
-
-function Pill({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-        active
-          ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
-          : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
 
 export function App() {
   const [view, setView] = useState<LibraryView>(ALL);
@@ -67,6 +49,10 @@ export function App() {
     [all, view, rank],
   );
   const isActive = (v: LibraryView) => v.kind === view.kind && v.id === view.id;
+  const types = ITEM_TYPES.filter(
+    (t) => !hiddenTypes.includes(t) || isActive({ kind: "smart", id: t }),
+  );
+  const [filtersRef, filtersStyle] = useIndicator<HTMLElement>();
 
   const ctx = useMemo<CardContext>(
     () => ({
@@ -102,59 +88,76 @@ export function App() {
         ? "Nothing saved yet. Drag something from any page onto the dock or here."
         : `No ${TYPE_LABELS[view.id as ItemType].toLowerCase()} saved yet.`;
 
+  const filter = (v: LibraryView, label: string, prefix?: ReactNode) => {
+    const active = isActive(v);
+    return (
+      <button
+        key={`${v.kind}:${v.id}`}
+        type="button"
+        aria-pressed={active}
+        data-active={active}
+        onClick={(e) => {
+          setView(v);
+          scrollRef.current?.scrollTo({ top: 0 });
+          e.currentTarget.scrollIntoView({
+            block: "nearest",
+            inline: "nearest",
+            behavior: "smooth",
+          });
+        }}
+        className={`relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[9px] px-2.5 text-xs font-medium transition-colors duration-150 ${
+          active ? "text-ink" : "text-ink-2 hover:text-ink"
+        }`}
+      >
+        {prefix}
+        {label}
+      </button>
+    );
+  };
+
   return (
     <div
-      className="flex h-full flex-col"
+      className="relative flex h-full flex-col bg-sheet"
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <header className="flex items-center justify-between px-3 pt-3">
+      <header className="flex items-center gap-1 px-3 pt-3">
+        <span className="mr-1 flex size-6 items-center justify-center rounded-lg bg-ink text-[11px] font-bold text-on-ink shadow-raised">
+          E
+        </span>
         <h1 className="text-sm font-semibold tracking-tight">ExtDrop</h1>
-        <div className="flex items-center gap-0.5">
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
-            onClick={() => void sendMessage({ type: "OPEN_DASHBOARD" })}
-          >
-            <Library size={14} /> Open Full Library
-          </button>
-          <button
-            type="button"
-            aria-label="Settings"
-            title="Settings"
-            className="rounded-md p-1.5 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
-            onClick={() => void sendMessage({ type: "OPEN_DASHBOARD", page: "settings" })}
-          >
-            <Settings size={14} />
-          </button>
-        </div>
+        <button
+          type="button"
+          className={`${button("ghost", "sm")} ml-auto`}
+          onClick={() => void sendMessage({ type: "OPEN_DASHBOARD" })}
+        >
+          <Library size={14} /> Open Full Library
+        </button>
+        <button
+          type="button"
+          aria-label="Settings"
+          title="Settings"
+          className={button("ghost", "icon")}
+          onClick={() => void sendMessage({ type: "OPEN_DASHBOARD", page: "settings" })}
+        >
+          <Settings size={15} />
+        </button>
       </header>
 
-      <div
-        className={`mx-3 mt-3 flex flex-col items-center gap-1 rounded-xl border-2 border-dashed px-3 py-5 text-center transition-colors ${
-          dragging
-            ? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
-            : "border-neutral-300 text-neutral-500 dark:border-neutral-700"
-        }`}
-      >
-        <Upload size={20} />
-        <p className="text-sm font-medium">
-          {selected ? `Drop here to save into ${selected.name}` : "Drop images, links or text here"}
-        </p>
-        <p className="text-xs opacity-80">
-          Files from your computer work too · or paste with Ctrl/⌘+V
-        </p>
+      <div className="mx-3 mt-3 flex items-center gap-3 rounded-2xl bg-tray px-3 py-2.5 shadow-inset">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-raised text-ink-2 shadow-raised">
+          <ArrowDownToLine size={15} />
+        </span>
+        <div className="min-w-0 text-xs leading-snug">
+          <p className="truncate font-medium text-ink">
+            {selected
+              ? `Drop here to save into ${selected.name}`
+              : "Drop images, links or text here"}
+          </p>
+          <p className="truncate text-ink-3">Files work too · or paste with Ctrl/⌘+V</p>
+        </div>
       </div>
-
-      {status && (
-        <StatusBar
-          className="mx-3 mt-2"
-          status={status}
-          onUndo={(id) => void undo(id)}
-          onDismiss={dismiss}
-        />
-      )}
 
       <SearchInput
         value={search}
@@ -165,65 +168,73 @@ export function App() {
         className="mx-3 mt-3"
       />
 
-      <nav className="flex gap-1.5 overflow-x-auto px-3 py-3" aria-label="Filter">
-        <Pill active={isActive(ALL)} onClick={() => setView(ALL)}>
-          All
-        </Pill>
-        {ITEM_TYPES.filter(
-          (t) => !hiddenTypes.includes(t) || isActive({ kind: "smart", id: t }),
-        ).map((t) => (
-          <Pill
-            key={t}
-            active={isActive({ kind: "smart", id: t })}
-            onClick={() => setView({ kind: "smart", id: t })}
-          >
-            {TYPE_LABELS[t]}
-          </Pill>
-        ))}
-        {categories.map((c) => (
-          <Pill
-            key={c.id}
-            active={isActive({ kind: "category", id: c.id })}
-            onClick={() => setView({ kind: "category", id: c.id })}
-          >
-            {c.icon} {c.name}
-          </Pill>
-        ))}
+      <nav
+        ref={filtersRef}
+        aria-label="Filter"
+        className="relative mx-3 mt-3 flex shrink-0 gap-0.5 overflow-x-auto rounded-xl bg-tray p-[3px] shadow-inset [scrollbar-width:none]"
+      >
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-0 left-0 rounded-[9px] bg-raised shadow-raised"
+          style={filtersStyle}
+        />
+        {filter(ALL, "All")}
+        {types.map((t) => filter({ kind: "smart", id: t }, TYPE_LABELS[t]))}
+        {categories.map((c) =>
+          filter({ kind: "category", id: c.id }, c.name, <CategoryGlyph category={c} />),
+        )}
       </nav>
 
-      <main ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
-        {items === undefined ? null : items.length === 0 && rank ? (
-          <div className="flex flex-col items-center gap-2 px-3 py-12 text-center text-sm text-neutral-500">
-            <SearchX size={24} className="opacity-60" />
-            <p>
-              No items match “{search.trim()}”{isActive(ALL) ? "" : " here"}.
-            </p>
-            {!isActive(ALL) && (
-              <button
-                type="button"
-                onClick={() => setView(ALL)}
-                className="rounded-md px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
-              >
-                Search all items
-              </button>
-            )}
-          </div>
-        ) : items.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-3 py-12 text-center text-sm text-neutral-500">
-            <FileText size={24} className="opacity-60" />
-            {empty}
-          </div>
-        ) : (
-          <LibraryCanvas
-            key={key}
-            layout={view.kind === "smart" && view.id === "image" ? "masonry" : "list"}
-            minColumnWidth={140}
-            items={items}
-            scrollRef={scrollRef}
-            ctx={ctx}
-          />
-        )}
+      <main ref={scrollRef} className="mt-1 min-h-0 flex-1 overflow-y-auto">
+        <div key={key} className="animate-fade">
+          {items === undefined ? null : items.length === 0 && rank ? (
+            <EmptyState icon={SearchX} compact>
+              <p>
+                No items match “{search.trim()}”{isActive(ALL) ? "" : " here"}.
+              </p>
+              {!isActive(ALL) && (
+                <button
+                  type="button"
+                  onClick={() => setView(ALL)}
+                  className={`${button("secondary", "sm")} mt-2`}
+                >
+                  Search all items
+                </button>
+              )}
+            </EmptyState>
+          ) : items.length === 0 ? (
+            <EmptyState icon={FileText} compact>
+              <p>{empty}</p>
+            </EmptyState>
+          ) : (
+            <LibraryCanvas
+              layout={view.kind === "smart" && view.id === "image" ? "masonry" : "list"}
+              minColumnWidth={140}
+              items={items}
+              scrollRef={scrollRef}
+              ctx={ctx}
+            />
+          )}
+        </div>
       </main>
+
+      {status && (
+        <div className="absolute inset-x-3 bottom-3 z-30">
+          <StatusBar status={status} onUndo={(id) => void undo(id)} onDismiss={dismiss} />
+        </div>
+      )}
+
+      {dragging && (
+        <div className="pointer-events-none absolute inset-2 z-20 flex animate-fade flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-ink/20 bg-sheet/90 backdrop-blur-sm">
+          <span className="flex size-14 items-center justify-center rounded-2xl bg-ink text-on-ink shadow-float">
+            <ArrowDownToLine size={22} />
+          </span>
+          <p className="flex items-center gap-2 text-sm font-medium">
+            {selected && <CategoryGlyph category={selected} />}
+            {selected ? `Drop to save into ${selected.name}` : "Drop to save"}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

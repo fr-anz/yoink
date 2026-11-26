@@ -7,8 +7,8 @@ import { ItemCard } from "../cards/ItemCard";
 import { imageRatio } from "../cards/ImageCard";
 import { ItemRow } from "../cards/ItemRow";
 
-const GAP = 12;
-const PAD = 16;
+const GAP = 14;
+const PAD = 20;
 const MIN_MASONRY_COL = 220;
 const MIN_GRID_COL = 300;
 const ROW_HEIGHT = 60;
@@ -74,7 +74,7 @@ function MasonryView({ items, scrollRef, ctx, minColumnWidth = MIN_MASONRY_COL }
   useEffect(() => virtualizer.measure(), [virtualizer, colWidth]);
 
   return (
-    <div ref={ref} className="relative mx-4" style={{ height: virtualizer.getTotalSize() }}>
+    <div ref={ref} className="relative mx-5" style={{ height: virtualizer.getTotalSize() }}>
       {virtualizer.getVirtualItems().map((v) => {
         const item = items[v.index];
         if (!item) return null;
@@ -116,7 +116,7 @@ function GridView({ items, scrollRef, ctx, minColumnWidth = MIN_GRID_COL }: View
   });
 
   return (
-    <div ref={ref} className="relative mx-4" style={{ height: virtualizer.getTotalSize() }}>
+    <div ref={ref} className="relative mx-5" style={{ height: virtualizer.getTotalSize() }}>
       {virtualizer.getVirtualItems().map((v) => (
         <div
           key={v.key}
@@ -150,14 +150,14 @@ function ListView({ items, scrollRef, ctx }: ViewProps) {
     overscan: 10,
   });
   return (
-    <div className="relative mx-2" style={{ height: virtualizer.getTotalSize() }}>
+    <div className="relative mx-3" style={{ height: virtualizer.getTotalSize() }}>
       {virtualizer.getVirtualItems().map((v) => {
         const item = items[v.index];
         if (!item) return null;
         return (
           <div
             key={v.key}
-            className="absolute top-0 w-full"
+            className="absolute top-0 w-full py-0.5"
             style={{ height: ROW_HEIGHT, transform: `translateY(${v.start}px)` }}
           >
             <ItemRow item={item} ctx={ctx} />
