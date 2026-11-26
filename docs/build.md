@@ -69,51 +69,51 @@ flowchart LR
 ### Tasks
 
 #### 1.1 Project Scaffold & MV3 Configuration
-- [ ] Initialize WXT + React + TypeScript + Tailwind CSS v4 project in `/home/franz/Projects/PROJ-01`.
-- [ ] Configure `wxt.config.ts` permissions: `storage`, `unlimitedStorage`, `sidePanel`, `contextMenus`, `declarativeNetRequestWithHostAccess`, and host permissions (`<all_urls>` or optional opt-in).
-- [ ] Configure `bun test` (`bunfig.toml`, test preload if needed) for pure TypeScript unit tests under `lib/`.
+- [x] Initialize WXT + React + TypeScript + Tailwind CSS v4 project in `/home/franz/Projects/PROJ-01`.
+- [x] Configure `wxt.config.ts` permissions: `storage`, `unlimitedStorage`, `sidePanel`, `contextMenus`, `declarativeNetRequestWithHostAccess`, and host permissions (`<all_urls>` or optional opt-in).
+- [x] Configure `bun test` (`bunfig.toml`, test preload if needed) for pure TypeScript unit tests under `lib/`.
 
 #### 1.2 Core Types, Dexie Database & Settings Store
-- [ ] Define core interfaces in `types/vault.ts` (`SavedItem`, `MediaBlob`, `UserCategory`, `AutoFilterRuleGroup`, `AppSettings`, `CapturePayload`).
-- [ ] Implement `lib/db.ts` with Dexie tables:
+- [x] Define core interfaces in `types/vault.ts` (`SavedItem`, `MediaBlob`, `UserCategory`, `AutoFilterRuleGroup`, `AppSettings`, `CapturePayload`).
+- [x] Implement `lib/db.ts` with Dexie tables:
   - `items`: indexed on `id`, `type`, `*categoryIds`, `domain`, `url`, `primaryMediaHash`, `isPinned`, `deletedAt`, `createdAt`.
   - `blobs`: indexed on `hash` (SHA-256 primary key) with `refCount` helpers (`putBlobDeduped`, `releaseBlobRef`).
   - `categories`: indexed on `id`, `sortOrder`.
-- [ ] Implement `lib/settings.ts` backed by `chrome.storage.local` (dock position, activation mode, domain blocklist, theme, cached pinned dock categories).
-- [ ] Call `navigator.storage.persist()` on extension install/startup.
+- [x] Implement `lib/settings.ts` backed by `chrome.storage.local` (dock position, activation mode, domain blocklist, theme, cached pinned dock categories).
+- [x] Call `navigator.storage.persist()` on extension install/startup.
 
 #### 1.3 Local Media Pipeline & Deduplication
-- [ ] Implement `lib/media/hash.ts` (`sha256Hex(buffer)` via `crypto.subtle.digest`).
-- [ ] Implement `lib/media/thumbnail.ts` using `createImageBitmap()` + `OffscreenCanvas` to produce ~400px-wide WebP thumbnails (`quality: 0.8`) and capture natural `width`/`height`/`sizeBytes` inside MV3 workers.
-- [ ] Implement `lib/media/fetcher.ts` cascade:
+- [x] Implement `lib/media/hash.ts` (`sha256Hex(buffer)` via `crypto.subtle.digest`).
+- [x] Implement `lib/media/thumbnail.ts` using `createImageBitmap()` + `OffscreenCanvas` to produce ~400px-wide WebP thumbnails (`quality: 0.8`) and capture natural `width`/`height`/`sizeBytes` inside MV3 workers.
+- [x] Implement `lib/media/fetcher.ts` cascade:
   1. Direct `Blob`/`File` (OS drop, clipboard paste, `data:`/`blob:` URL).
   2. Content-script credentialed fetch / canvas fallback for logged-in pages.
   3. Background service worker `fetch()` with scoped temporary `declarativeNetRequest.updateDynamicRules` `Referer` header rule (always cleaned up in `finally`).
 
 #### 1.4 Deterministic Auto-Classifier (v1)
-- [ ] Implement `lib/classifier/classify.ts` ordered waterfall (`image` → `quote` → `post` → `video` → `link`).
-- [ ] Handle `<a href><img/></a>` linked-image payloads by preserving **both** highest-res `srcset`/`currentSrc` image and destination `href`.
-- [ ] Implement URL canonicalization (strip tracking params like `utm_*`, normalize trailing slashes) for accurate duplicate detection.
-- [ ] Add unit tests covering all 5 types + linked-image edge cases + duplicate detection.
+- [x] Implement `lib/classifier/classify.ts` ordered waterfall (`image` → `quote` → `post` → `video` → `link`).
+- [x] Handle `<a href><img/></a>` linked-image payloads by preserving **both** highest-res `srcset`/`currentSrc` image and destination `href`.
+- [x] Implement URL canonicalization (strip tracking params like `utm_*`, normalize trailing slashes) for accurate duplicate detection.
+- [x] Add unit tests covering all 5 types + linked-image edge cases + duplicate detection.
 
 #### 1.5 Background Service Worker Capture Pipeline
-- [ ] Implement `entrypoints/background.ts`:
+- [x] Implement `entrypoints/background.ts`:
   - `chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })`.
   - Message router for `CAPTURE_ITEM`, `UNDO_CAPTURE`, `FETCH_IMAGE_BLOB`, and `OPEN_DASHBOARD`.
   - Short-lived `chrome.storage.session` buffer storing live DOM context captured on `dragstart` so native drops into the Side Panel inherit rich element metadata.
   - Register `chrome.contextMenus` (*Save Image*, *Save Link*, *Save Selection*, *Save Page*).
 
 #### 1.6 Floating Shadow DOM Dropzone (`entrypoints/content/`)
-- [ ] Mount isolated Shadow DOM UI via WXT `createShadowRootUi`.
-- [ ] Listen to `window` `dragstart` (filtered to saveable payloads: `<img>`, `<a href>`, text selection) and external file `dragenter`.
-- [ ] Respect per-domain blocklist and optional `Alt`/Option activation mode.
-- [ ] Use `event.composedPath()` for flicker-free drag-over states; dismiss cleanly on `drop`, `dragend`, and `Escape`.
-- [ ] Render **"Quick Save (Auto-Sort)"** drop target + live slot area for up to 5 pinned categories.
-- [ ] Render subtle non-blocking confirmation toast (`Saved to Images · Undo`) inside the Shadow DOM.
+- [x] Mount isolated Shadow DOM UI via WXT `createShadowRootUi`.
+- [x] Listen to `window` `dragstart` (filtered to saveable payloads: `<img>`, `<a href>`, text selection) and external file `dragenter`.
+- [x] Respect per-domain blocklist and optional `Alt`/Option activation mode.
+- [x] Use `event.composedPath()` for flicker-free drag-over states; dismiss cleanly on `drop`, `dragend`, and `Escape`.
+- [x] Render **"Quick Save (Auto-Sort)"** drop target + live slot area for up to 5 pinned categories.
+- [x] Render subtle non-blocking confirmation toast (`Saved to Images · Undo`) inside the Shadow DOM.
 
 #### 1.7 Side Panel MVP (`entrypoints/sidepanel/`)
-- [ ] Build compact Side Panel layout: top drag-and-drop banner (accepting webpage drops + OS local image files), `Ctrl/Cmd+V` clipboard paste handler, horizontal built-in filter pills (`All`, `Images`, `Posts`, `Links`, `Videos`, `Quotes`), and live-updating item list via `useLiveQuery`.
-- [ ] Build `hooks/useBlobUrl.ts` to safely create and revoke `ObjectURL`s on unmount.
+- [x] Build compact Side Panel layout: top drag-and-drop banner (accepting webpage drops + OS local image files), `Ctrl/Cmd+V` clipboard paste handler, horizontal built-in filter pills (`All`, `Images`, `Posts`, `Links`, `Videos`, `Quotes`), and live-updating item list via `useLiveQuery`.
+- [x] Build `hooks/useBlobUrl.ts` to safely create and revoke `ObjectURL`s on unmount.
 
 ### Sprint 1 Verification (Definition of Done)
 - Dragging an image from any webpage onto the floating dock saves the full local binary + WebP thumbnail and displays it in the Side Panel even after turning off Wi-Fi.

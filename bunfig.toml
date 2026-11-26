@@ -1,0 +1,3 @@
+[test]
+# Bun has no IndexedDB; tests run Dexie against fake-indexeddb.
+preload = ["./tests/setup.ts"]

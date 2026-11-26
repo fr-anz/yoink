@@ -1,0 +1,136 @@
+import { afterEach, expect, test } from "bun:test";
+
+import { captureItem, undoCapture, type CaptureDeps } from "./capture";
+import { VaultDB } from "./db";
+import type { CapturePayload } from "../types/vault";
+
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const pngBlob = (seed: number) => new Blob([new Uint8Array([...PNG, seed])], { type: "image/png" });
+
+const vaults: VaultDB[] = [];
+afterEach(async () => {
+  await Promise.all(vaults.splice(0).map((v) => v.delete()));
+});
+
+function setup(images: Record<string, Blob> = {}) {
+  const vault = new VaultDB(`test-${crypto.randomUUID()}`);
+  vaults.push(vault);
+  const loads: Array<[string, string | undefined]> = [];
+  const deps: CaptureDeps = {
+    vault,
+    loadImage: async (source, referer) => {
+      loads.push([source, referer]);
+      const blob = images[source];
+      if (!blob) throw new Error("Image request failed (404)");
+      return blob;
+    },
+    makeThumbnail: async (blob) => ({
+      width: 800,
+      height: 600,
+      thumbnail: new Blob([await blob.arrayBuffer(), "thumb"], { type: "image/webp" }),
+    }),
+    now: () => 1000,
+  };
+  return { vault, deps, loads };
+}
+
+const imageDrag = (imageUrl: string, extra: Partial<CapturePayload> = {}): CapturePayload => ({
+  source: "dock",
+  imageUrl,
+  pageUrl: "https://site.com/page",
+  pageTitle: "Page",
+  ...extra,
+});
+
+test("saves an image with its original blob, thumbnail and dimensions", async () => {
+  const { vault, deps, loads } = setup({ "https://cdn.com/a.png": pngBlob(1) });
+  const result = await captureItem(imageDrag("https://cdn.com/a.png"), deps);
+
+  expect(result.status).toBe("saved");
+  if (result.status !== "saved") return;
+  expect(loads).toEqual([["https://cdn.com/a.png", "https://site.com/page"]]);
+  expect(result.item).toMatchObject({
+    type: "image",
+    imageMeta: { width: 800, height: 600, mimeType: "image/png", sizeBytes: 9 },
+    deletedAt: null,
+    createdAt: 1000,
+  });
+  const primary = await vault.blobs.get(result.item.primaryMediaHash!);
+  const thumb = await vault.blobs.get(result.item.thumbnailHash!);
+  expect(primary?.refCount).toBe(1);
+  expect(thumb?.mimeType).toBe("image/webp");
+  expect(await vault.items.count()).toBe(1);
+});
+
+test("same image bytes from another URL is a duplicate and reuses the blob", async () => {
+  const { vault, deps } = setup({
+    "https://cdn.com/a.png": pngBlob(1),
+    "https://mirror.com/copy.png": pngBlob(1),
+  });
+  const first = await captureItem(imageDrag("https://cdn.com/a.png"), deps);
+  const second = await captureItem(
+    imageDrag("https://mirror.com/copy.png", { targetCategoryId: "inspo" }),
+    deps,
+  );
+
+  expect(second.status).toBe("duplicate");
+  if (first.status !== "saved" || second.status !== "duplicate") return;
+  expect(second.item.id).toBe(first.item.id);
+  expect(second.item.categoryIds).toEqual(["inspo"]);
+  expect(await vault.items.count()).toBe(1);
+  expect(await vault.blobs.count()).toBe(2);
+  expect((await vault.blobs.get(first.item.primaryMediaHash!))?.refCount).toBe(1);
+  expect((await vault.items.get(first.item.id))?.categoryIds).toEqual(["inspo"]);
+});
+
+test("links dedupe on canonical URL", async () => {
+  const { vault, deps } = setup();
+  const a = await captureItem(
+    { source: "dock", linkUrl: "https://blog.dev/p/?utm_source=x" },
+    deps,
+  );
+  const b = await captureItem({ source: "dock", linkUrl: "https://blog.dev/p#top" }, deps);
+  expect(a.status).toBe("saved");
+  expect(b.status).toBe("duplicate");
+  expect(await vault.items.count()).toBe(1);
+});
+
+test("quotes never dedupe and need no media", async () => {
+  const { vault, deps } = setup();
+  const quote: CapturePayload = { source: "dock", text: "hello", pageUrl: "https://a.com/" };
+  expect((await captureItem(quote, deps)).status).toBe("saved");
+  expect((await captureItem(quote, deps)).status).toBe("saved");
+  expect(await vault.items.count()).toBe(2);
+  expect(await vault.blobs.count()).toBe(0);
+});
+
+test("a trashed duplicate does not block a new save", async () => {
+  const { vault, deps } = setup();
+  const first = await captureItem({ source: "dock", linkUrl: "https://a.com/x" }, deps);
+  if (first.status !== "saved") throw new Error("expected saved");
+  await vault.items.update(first.item.id, { deletedAt: 5 });
+  expect((await captureItem({ source: "dock", linkUrl: "https://a.com/x" }, deps)).status).toBe(
+    "saved",
+  );
+});
+
+test("fetch failures and empty payloads return errors without writing", async () => {
+  const { vault, deps } = setup();
+  expect(await captureItem(imageDrag("https://cdn.com/missing.png"), deps)).toEqual({
+    status: "error",
+    error: "Image request failed (404)",
+  });
+  expect((await captureItem({ source: "dock" }, deps)).status).toBe("error");
+  expect(await vault.items.count()).toBe(0);
+  expect(await vault.blobs.count()).toBe(0);
+});
+
+test("undoCapture removes the item and its blobs", async () => {
+  const { vault, deps } = setup({ "https://cdn.com/a.png": pngBlob(1) });
+  const result = await captureItem(imageDrag("https://cdn.com/a.png"), deps);
+  if (result.status !== "saved") throw new Error("expected saved");
+
+  expect(await undoCapture(vault, result.item.id)).toBe(true);
+  expect(await vault.items.count()).toBe(0);
+  expect(await vault.blobs.count()).toBe(0);
+});

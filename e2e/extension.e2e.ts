@@ -1,0 +1,345 @@
+/**
+ * End-to-end test: loads the built extension (.output/chrome-mv3) into
+ * Playwright's Chromium and drives real mouse drags onto the Shadow DOM dock.
+ *
+ *   bun run e2e          # headless
+ *   bun run e2e:headed   # visible browser window
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { chromium, type BrowserContext, type Locator, type Page, type Worker } from "playwright";
+
+import { IMAGES, startServer } from "./fixtures";
+import type { MediaBlob, SavedItem } from "../types/vault";
+
+setDefaultTimeout(30_000);
+
+const EXTENSION = resolve(import.meta.dir, "../.output/chrome-mv3");
+const ARTIFACTS = resolve(import.meta.dir, "artifacts");
+const HEADED = process.env.HEADED === "1";
+
+let ctx: BrowserContext;
+let sw: Worker;
+let page: Page;
+let extensionId: string;
+let site: ReturnType<typeof startServer>;
+
+type Blobs = Array<Omit<MediaBlob, "blob">>;
+
+/** Read the vault straight from IndexedDB in the service worker (no app code). */
+async function vault(): Promise<{ items: SavedItem[]; blobs: Blobs }> {
+  return sw.evaluate(async () => {
+    const dbs = await indexedDB.databases();
+    if (!dbs.some((d) => d.name === "extdrop-vault")) return { items: [], blobs: [] };
+    return new Promise((res, rej) => {
+      const open = indexedDB.open("extdrop-vault");
+      open.addEventListener("error", () => rej(open.error));
+      open.addEventListener("success", () => {
+        const tx = open.result.transaction(["items", "blobs"]);
+        const items = tx.objectStore("items").getAll();
+        const blobs = tx.objectStore("blobs").getAll();
+        tx.addEventListener("complete", () => {
+          open.result.close();
+          res({
+            items: items.result,
+            blobs: blobs.result.map(({ blob: _blob, ...rest }) => rest),
+          });
+        });
+      });
+    });
+  });
+}
+
+async function setSettings(settings: Record<string, unknown>) {
+  await sw.evaluate(async (value) => {
+    type Local = { set(items: Record<string, unknown>): Promise<void> };
+    const api = (globalThis as unknown as { chrome: { storage: { local: Local } } }).chrome;
+    await api.storage.local.set({ settings: value });
+  }, settings);
+  await page.waitForTimeout(150); // let the content script's storage watcher apply it
+}
+
+const center = async (locator: Locator) => {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("element has no box");
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
+const dock = () => page.locator('extdrop-dock .dock[data-open="true"]');
+const toast = (text: string | RegExp) =>
+  page.locator("extdrop-dock .toast", { hasText: text }).waitFor({ timeout: 15_000 });
+
+/** Real mouse drag: press on `source`, wait for the dock, release over Quick Save. */
+async function dragToDock(source: Locator) {
+  const from = await center(source);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 15, from.y + 15, { steps: 5 });
+  const slot = dock().locator('[data-slot="quick"]');
+  await slot.waitFor({ timeout: 5_000 });
+  await page.waitForTimeout(220); // slide-in transition
+  const to = await center(slot);
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.mouse.up();
+}
+
+/**
+ * Start a drag and report whether the dock opened, then drop on the page zone.
+ * `screenshot` captures mid-drag; it disturbs Playwright's drag state, so only
+ * use it on the last drag of the run.
+ */
+async function dockOpensFor(source: Locator, screenshot?: string): Promise<boolean> {
+  const from = await center(source);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 15, from.y + 15, { steps: 5 });
+  await page.waitForTimeout(400);
+  const opened = (await dock().count()) > 0;
+  if (screenshot) await page.screenshot({ path: `${ARTIFACTS}/${screenshot}` });
+  const zone = await center(page.locator("#droptarget"));
+  await page.mouse.move(zone.x, zone.y, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  return opened;
+}
+
+const byTitle = (items: SavedItem[], title: string) => items.filter((i) => i.title === title);
+
+beforeAll(async () => {
+  mkdirSync(ARTIFACTS, { recursive: true });
+  site = startServer();
+  ctx = await chromium.launchPersistentContext("", {
+    channel: "chromium",
+    headless: !HEADED,
+    viewport: { width: 1100, height: 900 },
+    args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
+  });
+  sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker"));
+  extensionId = new URL(sw.url()).host;
+  page = await ctx.newPage();
+  await page.goto(site.pageUrl);
+  await page.locator("extdrop-dock").waitFor({ state: "attached" });
+});
+
+afterAll(async () => {
+  await ctx?.close();
+  site?.server.stop(true);
+});
+
+describe("floating dock capture", () => {
+  test("image drag saves original + WebP thumbnail with dimensions", async () => {
+    await dragToDock(page.locator("#plain"));
+    await toast("Saved to Images");
+    await page.screenshot({ path: `${ARTIFACTS}/toast-saved.png` });
+
+    const { items, blobs } = await vault();
+    const [item] = byTitle(items, "Red square");
+    expect(item).toMatchObject({
+      type: "image",
+      url: `${site.pageUrl.replace("/page", "")}/img/red.png`,
+      sourcePageUrl: site.pageUrl,
+      sourcePageTitle: "E2E Gallery",
+      imageMeta: { width: 600, height: 400, mimeType: "image/png", sizeBytes: IMAGES.red.length },
+    });
+    const primary = blobs.find((b) => b.hash === item!.primaryMediaHash);
+    const thumb = blobs.find((b) => b.hash === item!.thumbnailHash);
+    expect(primary).toMatchObject({ mimeType: "image/png", refCount: 1 });
+    expect(thumb?.mimeType).toBe("image/webp");
+  });
+
+  test("same bytes from another URL is detected as duplicate, no new blob", async () => {
+    const before = await vault();
+    await dragToDock(page.locator("#dup"));
+    await toast("Already saved in Images");
+    const after = await vault();
+    expect(after.items).toHaveLength(before.items.length);
+    expect(after.blobs).toHaveLength(before.blobs.length);
+  });
+
+  test("linked image keeps the image and stores the canonical href", async () => {
+    await dragToDock(page.locator("#linked img"));
+    await toast("Saved to Images");
+    const item = (await vault()).items.find((i) => i.imageMeta?.width === 320);
+    expect(item).toMatchObject({
+      type: "image",
+      url: "https://www.reddit.com/r/pics/comments/abc/sunset",
+      domain: "reddit.com",
+    });
+  });
+
+  test("hotlink-protected cross-origin image is fetched with a Referer rule", async () => {
+    await dragToDock(page.locator("#hotlink"));
+    await toast("Saved to Images");
+    const [item] = byTitle((await vault()).items, "Protected blue");
+    expect(item?.imageMeta).toMatchObject({ width: 500, height: 500 });
+    // The page's own <img> load and the extension fetch both had to pass the check.
+    expect(site.protectedHits.filter((h) => h.status === 200).length).toBeGreaterThanOrEqual(2);
+    expect(site.protectedHits.filter((h) => h.status === 403)).toEqual([]);
+    const rules = await sw.evaluate(() =>
+      (
+        globalThis as unknown as {
+          chrome: { declarativeNetRequest: { getSessionRules(): Promise<unknown[]> } };
+        }
+      ).chrome.declarativeNetRequest.getSessionRules(),
+    );
+    expect(rules).toEqual([]); // temporary rule cleaned up
+  });
+
+  test("social permalink → Post, plain link → Link (tracking params stripped)", async () => {
+    await dragToDock(page.locator("#post"));
+    await toast("Saved to Posts");
+    await dragToDock(page.locator("#link"));
+    await toast("Saved to Links");
+    const { items } = await vault();
+    expect(byTitle(items, "jack's first tweet")[0]).toMatchObject({
+      type: "post",
+      url: "https://x.com/jack/status/20",
+      postMeta: { platform: "x" },
+    });
+    expect(byTitle(items, "Bun on GitHub")[0]).toMatchObject({
+      type: "link",
+      url: "https://github.com/oven-sh/bun",
+    });
+  });
+
+  test("selected text → Quote", async () => {
+    await page.evaluate(() => {
+      const range = document.createRange();
+      range.selectNodeContents(document.getElementById("quote")!);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(range);
+    });
+    await dragToDock(page.locator("#quote"));
+    await toast("Saved to Quotes");
+    const quote = (await vault()).items.find((i) => i.type === "quote");
+    expect(quote?.quoteMeta?.text).toBe("The quick brown fox jumps over the lazy dog.");
+    await page.evaluate(() => getSelection()!.removeAllRanges());
+  });
+
+  test("Undo removes a fresh capture", async () => {
+    const before = (await vault()).items.length;
+    await dragToDock(page.locator("#video"));
+    await toast("Saved to Images");
+    expect((await vault()).items).toHaveLength(before + 1);
+    await page.locator("extdrop-dock .toast__action").click();
+    await toast("Removed");
+    expect((await vault()).items).toHaveLength(before);
+  });
+});
+
+describe("dock conflict prevention", () => {
+  test("custom draggable UI (Kanban card) does not open the dock", async () => {
+    expect(await dockOpensFor(page.locator("#kanban"))).toBe(false);
+  });
+
+  test("blocklisted domain never shows the dock", async () => {
+    await setSettings({ blocklist: ["localhost"] });
+    expect(await dockOpensFor(page.locator("#plain"))).toBe(false);
+    await setSettings({ blocklist: [] });
+    expect(await dockOpensFor(page.locator("#plain"))).toBe(true);
+  });
+
+  test("Alt-hold mode only opens with Alt pressed", async () => {
+    await setSettings({ dock: { activation: "alt" } });
+    expect(await dockOpensFor(page.locator("#plain"))).toBe(false);
+    await page.keyboard.down("Alt");
+    const opened = await dockOpensFor(page.locator("#plain"));
+    await page.keyboard.up("Alt");
+    expect(opened).toBe(true);
+    await setSettings({});
+  });
+});
+
+describe("side panel", () => {
+  let panel: Page;
+
+  beforeAll(async () => {
+    panel = await ctx.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+    await panel.setViewportSize({ width: 380, height: 900 });
+  });
+
+  test("lists saved items newest first and filters by type", async () => {
+    await panel.getByText("Bun on GitHub").waitFor();
+    const titles = await panel.locator("main li p:first-child").allTextContents();
+    // The link was dropped after the post, so it is listed first.
+    expect(titles.indexOf("Bun on GitHub")).toBeLessThan(titles.indexOf("jack's first tweet"));
+
+    await panel.getByRole("button", { name: "Posts", exact: true }).click();
+    await panel.getByText("Bun on GitHub").waitFor({ state: "detached" });
+    expect(await panel.locator("main li p:first-child").allTextContents()).toEqual([
+      "jack's first tweet",
+    ]);
+    await panel.getByRole("button", { name: "All", exact: true }).click();
+    await panel.screenshot({ path: `${ARTIFACTS}/sidepanel.png` });
+  });
+
+  test("OS image file dropped into the panel is saved under Images", async () => {
+    await panel.evaluate((bytes) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([new Uint8Array(bytes)], "local-shot.png", { type: "image/png" }));
+      const root = document.querySelector("#root > div")!;
+      for (const type of ["dragover", "drop"]) {
+        root.dispatchEvent(
+          new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }),
+        );
+      }
+    }, Array.from(IMAGES.purple));
+    await panel.getByText("Saved to Images").waitFor();
+    expect(byTitle((await vault()).items, "local-shot.png")[0]?.imageMeta).toMatchObject({
+      width: 200,
+      height: 100,
+    });
+  });
+
+  test("webpage drop into the panel inherits the buffered dragstart context", async () => {
+    // Real dragstart on the page buffers live-DOM context in storage.session...
+    expect(await dockOpensFor(page.locator("#video img"), "dock-open.png")).toBe(true);
+    // ...then the native drop the panel receives only carries the URL.
+    await panel.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.setData("text/uri-list", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+      const root = document.querySelector("#root > div")!;
+      root.dispatchEvent(
+        new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }),
+      );
+    });
+    await panel.getByText("Saved to Images").waitFor();
+    expect(byTitle((await vault()).items, "Video thumb")[0]).toMatchObject({
+      type: "image",
+      url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      sourcePageUrl: site.pageUrl,
+    });
+  });
+
+  test("Ctrl/Cmd+V paste of a URL saves it", async () => {
+    await panel.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.setData("text/plain", "https://vimeo.com/76979871");
+      document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true }));
+    });
+    await panel.getByText("Saved to Videos").waitFor();
+  });
+
+  test("saved images render offline from local blobs", async () => {
+    await ctx.setOffline(true);
+    try {
+      await panel.reload();
+      await panel.getByRole("button", { name: "Images", exact: true }).click();
+      const imgs = panel.locator("main img");
+      await panel.waitForFunction(
+        () => {
+          const all = Array.from(document.querySelectorAll<HTMLImageElement>("main img"));
+          return all.length >= 5 && all.every((img) => img.complete && img.naturalWidth > 0);
+        },
+        undefined,
+        { timeout: 10_000 },
+      );
+      expect(await imgs.count()).toBeGreaterThanOrEqual(5);
+      await panel.screenshot({ path: `${ARTIFACTS}/sidepanel-images-offline.png` });
+    } finally {
+      await ctx.setOffline(false);
+    }
+  });
+});
