@@ -56,7 +56,33 @@ export async function readImageInPage(
   }
 }
 
-let nextRuleId = Math.floor(Math.random() * 1_000_000) + 1;
+/**
+ * Session rules are shared by every extension context. The background uses ids
+ * below `PAGE_RULE_BASE`, pages (Side Panel, Dashboard) ids above it, so the
+ * background's startup cleanup never touches a rule an open page is still using.
+ */
+const PAGE_RULE_BASE = 1_000_000_000;
+const randomId = () => Math.floor(Math.random() * 1_000_000) + 1;
+let nextRuleId = PAGE_RULE_BASE + randomId();
+/** Startup cleanup; new rules wait for it so it can never remove a live one. */
+let cleanup: Promise<void> = Promise.resolve();
+
+/**
+ * Remove the background's Referer rules left behind when it was terminated
+ * mid-fetch (the `finally` below never ran). Call once when the background
+ * starts (and only there; it also moves this context to the background id
+ * range): no fetch from a previous instance can still be in flight.
+ */
+export function clearStaleRefererRules(): Promise<void> {
+  nextRuleId = randomId();
+  cleanup = (async () => {
+    const dnr = browser.declarativeNetRequest;
+    if (!dnr?.getSessionRules) return;
+    const stale = (await dnr.getSessionRules()).filter((r) => r.id < PAGE_RULE_BASE);
+    if (stale.length) await dnr.updateSessionRules({ removeRuleIds: stale.map((r) => r.id) });
+  })().catch(() => {});
+  return cleanup;
+}
 
 /**
  * Add a session-scoped DNR rule that sets `Referer` for requests to exactly
@@ -68,6 +94,7 @@ async function withRefererRule<T>(url: string, referer: string, run: () => Promi
   const dnr = browser.declarativeNetRequest;
   // `*`, `^` and `|` are urlFilter syntax; skip the rule rather than mis-match.
   if (!dnr?.updateSessionRules || /[*^|]/.test(url)) return run();
+  await cleanup;
   const id = nextRuleId++;
   await dnr.updateSessionRules({
     addRules: [

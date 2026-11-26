@@ -1,0 +1,404 @@
+import { icon } from "./icons";
+import { hasFiles, imageFiles, payloadFromDragTarget } from "../../lib/extractors/drag";
+import { videoDragUrl } from "../../lib/extractors/video";
+import { summarizeResults, type Notice } from "../../lib/labels";
+import { blobToDataUrl, MAX_IMAGE_BYTES, readImageInPage } from "../../lib/media/fetcher";
+import { sendMessage } from "../../lib/messages";
+import { DEFAULT_SETTINGS, getSettings, isDomainBlocked, watchSettings } from "../../lib/settings";
+import type { AppSettings, CapturePayload, CaptureResult } from "../../types/vault";
+
+const QUICK_SAVE = "quick";
+const TOAST_MS = 5000;
+/** `dragover` fires every few hundred ms during any drag; silence means it ended unseen. */
+const DRAG_IDLE_MS = 1500;
+/** Movement after a press on a video that starts a pointer drag (smaller is a click). */
+const POINTER_DRAG_PX = 8;
+
+interface ActiveDrag {
+  payload?: CapturePayload;
+  img?: HTMLImageElement;
+  files: boolean;
+}
+
+export interface Dock {
+  /** Show a capture result made elsewhere (context-menu saves). */
+  pushToast: (result: CaptureResult) => void;
+  destroy: () => void;
+}
+
+/** Fallback for drags that started outside this document (other window or frame). */
+function payloadFromDataTransfer(dt: DataTransfer, win: Window): CapturePayload | undefined {
+  const uri = dt
+    .getData("text/uri-list")
+    .split(/\r?\n/)
+    .find((line) => line && !line.startsWith("#"));
+  const text = dt.getData("text/plain").trim();
+  const page = {
+    source: "dock" as const,
+    pageUrl: win.location.href,
+    pageTitle: win.document.title,
+  };
+  if (uri) return { ...page, linkUrl: uri };
+  if (/^https?:\/\/\S+$/.test(text)) return { ...page, linkUrl: text };
+  return text ? { ...page, text } : undefined;
+}
+
+/** Slot id under the pointer; `composedPath` is stable across child elements, unlike enter/leave pairs. */
+const slotFromPath = (path: EventTarget[]) =>
+  path
+    .map((n) => (n as Partial<HTMLElement>).dataset?.slot)
+    .find((slot): slot is string => Boolean(slot));
+
+/**
+ * The floating dropzone, in plain DOM. It runs on every page, so it avoids a UI
+ * framework to keep each tab's memory small. Markup and classes are styled by
+ * `dock.css`; everything user-provided is set with `textContent`.
+ */
+export function createDock(container: HTMLElement, host: HTMLElement, win: Window = window): Dock {
+  const doc = container.ownerDocument;
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string) => {
+    const node = doc.createElement(tag);
+    if (className) node.className = className;
+    return node;
+  };
+
+  let settings: AppSettings = DEFAULT_SETTINGS;
+  let drag: ActiveDrag | null = null;
+  let slotsKey = "";
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let toastEl: HTMLElement | null = null;
+
+  const root = el("div", "root");
+  const dock = el("div", "dock");
+  dock.dataset.open = "false";
+  dock.setAttribute("aria-hidden", "true");
+  root.append(dock);
+  container.append(root);
+
+  // ---- rendering --------------------------------------------------------------
+
+  const setHover = (slot: string | undefined) => {
+    for (const node of dock.children as HTMLCollectionOf<HTMLElement>)
+      node.dataset.hover = String(node.dataset.slot === slot);
+  };
+
+  const setOpen = (open: boolean) => {
+    dock.dataset.open = String(open);
+    dock.setAttribute("aria-hidden", String(!open));
+    if (!open) setHover(undefined);
+  };
+
+  function renderSlots() {
+    const slots = [
+      { id: QUICK_SAVE, name: "Quick Save", hint: "Auto-sort", icon: "", color: "" },
+      ...settings.pinnedDockCategories.map((c) => ({ ...c, hint: "" })),
+    ];
+    dock.replaceChildren(
+      ...slots.map((s) => {
+        const slot = el("div", s.id === QUICK_SAVE ? "slot slot--primary" : "slot");
+        slot.dataset.slot = s.id;
+        slot.dataset.hover = "false";
+        if (s.color) slot.style.borderColor = s.color;
+        const iconEl = el("span", "slot__icon");
+        if (s.id === QUICK_SAVE) iconEl.append(icon(doc, "sparkles", 20));
+        else if (s.icon) iconEl.textContent = s.icon;
+        else iconEl.append(icon(doc, "inbox", 18));
+        const label = el("span", "slot__label");
+        label.textContent = s.name;
+        slot.append(iconEl, label);
+        if (s.hint) {
+          const hint = el("span", "slot__hint");
+          hint.textContent = s.hint;
+          slot.append(hint);
+        }
+        slot.addEventListener("drop", (e) => onDrop(e, s.id));
+        return slot;
+      }),
+    );
+  }
+
+  function applySettings(next: AppSettings) {
+    settings = next;
+    root.dataset.theme = next.theme;
+    dock.className = `dock dock--${next.dock.edge}`;
+    const key = JSON.stringify(next.pinnedDockCategories);
+    if (key !== slotsKey) {
+      slotsKey = key;
+      renderSlots();
+    }
+  }
+
+  function showToast(notice: Notice) {
+    clearTimeout(toastTimer);
+    toastEl?.remove();
+    const toast = el("div", `toast toast--${notice.tone}`);
+    toast.setAttribute("role", "status");
+    toast.setAttribute("aria-live", "polite");
+    if (notice.tone === "busy") toast.append(icon(doc, "loader", 16, "spin"));
+    const text = el("span", "toast__text");
+    text.textContent = notice.text;
+    toast.append(text);
+    const { undoItemId } = notice;
+    if (undoItemId) {
+      const undoBtn = el("button", "toast__action");
+      undoBtn.type = "button";
+      undoBtn.append(icon(doc, "undo", 14), " Undo");
+      undoBtn.addEventListener("click", () => void undo(undoItemId));
+      toast.append(undoBtn);
+    }
+    const close = el("button", "toast__close");
+    close.type = "button";
+    close.setAttribute("aria-label", "Dismiss");
+    close.append(icon(doc, "x", 14));
+    close.addEventListener("click", hideToast);
+    toast.append(close);
+    root.append(toast);
+    toastEl = toast;
+    if (notice.tone !== "busy") toastTimer = setTimeout(hideToast, TOAST_MS);
+  }
+
+  function hideToast() {
+    clearTimeout(toastTimer);
+    toastEl?.remove();
+    toastEl = null;
+  }
+
+  // ---- drag lifecycle ---------------------------------------------------------
+
+  const close = () => {
+    clearTimeout(idleTimer);
+    drag = null;
+    setOpen(false);
+    endPointerDrag();
+  };
+  const bump = () => {
+    if (!drag) return;
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(close, DRAG_IDLE_MS);
+  };
+  const begin = (next: ActiveDrag) => {
+    drag = next;
+    setOpen(true);
+    bump();
+  };
+  const allowed = (e: { altKey: boolean }) =>
+    settings.dock.enabled &&
+    !isDomainBlocked(win.location.hostname, settings.blocklist) &&
+    (settings.dock.activation === "drag" || e.altKey);
+
+  // Video players (YouTube's included) cannot be dragged natively: Chrome starts no
+  // drag from them even when made `draggable`. So a press directly on a video
+  // (never on its controls, which sit above it) followed by a short move runs a
+  // pointer-driven drag onto the dock instead. A plain click still reaches the player.
+  let press: { x: number; y: number; video: Element } | null = null;
+  let pointerDragging = false;
+  let swallowUntil = 0;
+  let savedCursor = "";
+  const slotAt = (x: number, y: number) =>
+    [...(dock.children as HTMLCollectionOf<HTMLElement>)].find((slot) => {
+      const r = slot.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    })?.dataset.slot;
+  const endPointerDrag = () => {
+    press = null;
+    if (!pointerDragging) return;
+    pointerDragging = false;
+    doc.documentElement.style.cursor = savedCursor;
+    // The release must not also play/pause the video.
+    swallowUntil = Date.now() + 400;
+  };
+  const onPointerDown = (e: PointerEvent) => {
+    press = null;
+    const [hit] = e.composedPath();
+    const video = hit as Element | undefined;
+    if (e.button !== 0 || video?.tagName !== "VIDEO" || !allowed(e) || !videoDragUrl(video, doc))
+      return;
+    press = { x: e.clientX, y: e.clientY, video };
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    if (!press) return;
+    if (!pointerDragging) {
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < POINTER_DRAG_PX) return;
+      const found = payloadFromDragTarget(press.video, doc);
+      if (!found) {
+        press = null;
+        return;
+      }
+      pointerDragging = true;
+      savedCursor = doc.documentElement.style.cursor;
+      doc.documentElement.style.cursor = "grabbing";
+      begin({ ...found, files: false });
+      // No dragover keeps a pointer drag alive; it ends on release, cancel or Escape.
+      clearTimeout(idleTimer);
+      sendMessage({ type: "DRAG_CONTEXT", payload: found.payload }).catch(() => {});
+    }
+    e.preventDefault();
+    setHover(slotAt(e.clientX, e.clientY));
+  };
+  const onPointerUp = (e: PointerEvent) => {
+    if (!pointerDragging) {
+      press = null;
+      return;
+    }
+    const slot = slotAt(e.clientX, e.clientY);
+    const current = drag;
+    endPointerDrag();
+    e.stopPropagation();
+    if (slot && current) void save(slot, current, [], undefined);
+    else close();
+  };
+  const onPointerCancel = () => {
+    if (!pointerDragging) {
+      press = null;
+      return;
+    }
+    // A native drag may take over (its dragover keeps the dock open); otherwise it closes.
+    endPointerDrag();
+    bump();
+  };
+  /** Swallow the mouseup/click that ends a pointer drag so the player does not react. */
+  const swallowAfterDrag = (e: Event) => {
+    if (Date.now() > swallowUntil) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === "click") swallowUntil = 0;
+  };
+
+  const onDragStart = (e: DragEvent) => {
+    const path = e.composedPath();
+    if (!allowed(e) || path.includes(host)) return;
+    const found = payloadFromDragTarget(path[0], doc);
+    if (!found) return;
+    // A dragged video carries no data of its own; give drops elsewhere (Side Panel, other apps) the URL.
+    const { linkUrl } = found.payload;
+    if (linkUrl && e.dataTransfer && !e.dataTransfer.types.includes("text/uri-list")) {
+      e.dataTransfer.setData("text/uri-list", linkUrl);
+      e.dataTransfer.setData("text/plain", linkUrl);
+    }
+    press = null;
+    begin({ ...found, files: false });
+    sendMessage({ type: "DRAG_CONTEXT", payload: found.payload }).catch(() => {});
+  };
+  const onDragEnter = (e: DragEvent) => {
+    if (!drag && hasFiles(e.dataTransfer) && allowed(e)) begin({ files: true });
+  };
+  const onDragLeave = (e: DragEvent) => {
+    const leftWindow =
+      e.relatedTarget === null &&
+      (e.clientX <= 0 ||
+        e.clientY <= 0 ||
+        e.clientX >= win.innerWidth ||
+        e.clientY >= win.innerHeight);
+    if (drag?.files && leftWindow) close();
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && drag) close();
+  };
+
+  dock.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    setHover(slotFromPath(e.composedPath()));
+  });
+  dock.addEventListener("dragleave", (e) => {
+    if (!dock.contains(e.relatedTarget as Node | null)) setHover(undefined);
+  });
+
+  function onDrop(e: DragEvent, slot: string) {
+    e.preventDefault();
+    // DataTransfer is only readable synchronously inside the drop event.
+    const current = drag;
+    const files = imageFiles(e.dataTransfer);
+    const fallback =
+      current?.payload || !e.dataTransfer
+        ? undefined
+        : payloadFromDataTransfer(e.dataTransfer, win);
+    void save(slot, current, files, fallback);
+  }
+
+  /** Save a finished drag (native drop or pointer release) into `slot`. */
+  async function save(
+    slot: string,
+    current: ActiveDrag | null,
+    files: File[],
+    fallback: CapturePayload | undefined,
+  ) {
+    const categoryId = slot === QUICK_SAVE ? undefined : slot;
+    const categoryName = settings.pinnedDockCategories.find((c) => c.id === categoryId)?.name;
+    close();
+
+    showToast({ text: "Saving…", tone: "busy" });
+    try {
+      let payloads: CapturePayload[];
+      if (files.length) {
+        payloads = await Promise.all(
+          files
+            .filter((file) => file.size <= MAX_IMAGE_BYTES)
+            .map(async (file) => ({
+              source: "dock" as const,
+              imageDataUrl: await blobToDataUrl(file),
+              fileName: file.name,
+              targetCategoryId: categoryId,
+            })),
+        );
+      } else if (current?.payload) {
+        const p: CapturePayload = { ...current.payload, targetCategoryId: categoryId };
+        if (p.imageUrl) p.imageDataUrl = await readImageInPage(p.imageUrl, current.img);
+        payloads = [p];
+      } else {
+        payloads = fallback ? [{ ...fallback, targetCategoryId: categoryId }] : [];
+      }
+      const results = payloads.length
+        ? await Promise.all(
+            payloads.map((payload) => sendMessage({ type: "CAPTURE_ITEM", payload })),
+          )
+        : [{ status: "error" as const, error: "Nothing to save in this drop" }];
+      showToast(summarizeResults(results, categoryName));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      showToast(summarizeResults([{ status: "error", error: message }]));
+    }
+  }
+
+  async function undo(itemId: string) {
+    const { ok } = await sendMessage({ type: "UNDO_CAPTURE", itemId }).catch(() => ({ ok: false }));
+    showToast({ text: ok ? "Removed" : "Couldn't undo", tone: ok ? "info" : "error" });
+  }
+
+  // ---- wiring -----------------------------------------------------------------
+
+  applySettings(DEFAULT_SETTINGS);
+  void getSettings().then(applySettings);
+  const unwatch = watchSettings(applySettings);
+
+  const listeners: Array<[string, EventListener, boolean]> = [
+    ["dragstart", onDragStart as EventListener, true],
+    ["dragenter", onDragEnter as EventListener, true],
+    ["dragover", bump, true],
+    ["dragleave", onDragLeave as EventListener, true],
+    ["dragend", close, true],
+    // Bubble phase: runs after the dock's own drop handler has read the drag.
+    ["drop", close, false],
+    ["keydown", onKeyDown as EventListener, true],
+    ["pointerdown", onPointerDown as EventListener, true],
+    ["pointermove", onPointerMove as EventListener, true],
+    ["pointerup", onPointerUp as EventListener, true],
+    ["pointercancel", onPointerCancel, true],
+    ["mouseup", swallowAfterDrag, true],
+    ["click", swallowAfterDrag, true],
+  ];
+  for (const [type, fn, capture] of listeners) win.addEventListener(type, fn, capture);
+
+  return {
+    pushToast: (result) => showToast(summarizeResults([result])),
+    destroy() {
+      for (const [type, fn, capture] of listeners) win.removeEventListener(type, fn, capture);
+      unwatch();
+      endPointerDrag();
+      clearTimeout(idleTimer);
+      clearTimeout(toastTimer);
+      root.remove();
+    },
+  };
+}

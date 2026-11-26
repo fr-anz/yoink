@@ -10,7 +10,7 @@
 | Layer | Choice | Purpose |
 | :--- | :--- | :--- |
 | **Framework** | **WXT** (Vite + TypeScript) | MV3 extension build, HMR, Chrome `sidePanel` + Firefox `sidebarAction`, `createShadowRootUi` |
-| **UI** | **React 19** + **Tailwind CSS v4** + **Lucide React** | Side Panel, Full-Tab Dashboard, and Shadow DOM Floating Dock |
+| **UI** | **React 19** + **Tailwind CSS v4** + **Lucide React** | Side Panel and Full-Tab Dashboard. The Shadow DOM Floating Dock is plain DOM + CSS: it runs in every tab, so it stays framework-free to keep per-tab memory low |
 | **Database** | **Dexie.js** + `dexie-react-hooks` | IndexedDB (`items`, `blobs`, `categories`) + reactive `useLiveQuery` |
 | **Search** | **MiniSearch** | Fast local prefix/fuzzy full-text search persisted in IndexedDB |
 | **Virtualization** | **@tanstack/react-virtual** | 60fps scrolling for large image masonry & card lists |
@@ -29,7 +29,7 @@ PROJ-01/
 │   ├── background.ts              # MV3 service worker: capture pipeline, context menus, DNR referer rules
 │   ├── content/
 │   │   ├── index.ts               # dragstart listener, DOM context extractor, Shadow DOM dock mount
-│   │   └── FloatingDock.tsx       # Isolated dropzone UI + save/undo toast
+│   │   └── dock.ts                # Isolated dropzone UI + save/undo toast (plain DOM, no React)
 │   ├── sidepanel/                 # Native browser Side Panel (quick drop + compact library)
 │   └── dashboard/                 # Full-tab visual Library Dashboard + Settings
 ├── lib/
@@ -92,7 +92,7 @@ flowchart LR
 
 #### 1.4 Deterministic Auto-Classifier (v1)
 - [x] Implement `lib/classifier/classify.ts` ordered waterfall (`image` → `quote` → `post` → `video` → `link`).
-- [x] Handle `<a href><img/></a>` linked-image payloads by preserving **both** highest-res `srcset`/`currentSrc` image and destination `href`.
+- [x] Handle `<a href><img/></a>` linked-image payloads by preserving **both** highest-res `srcset`/`currentSrc` image and destination `href`. Exception: a thumbnail linking to a video platform URL saves a `video` (the video is what the user means). The canonical thumbnail (e.g. YouTube `hqdefault.jpg`) is its preview, with the dragged image as fallback, so neither the visual nor the destination is lost.
 - [x] Implement URL canonicalization (strip tracking params like `utm_*`, normalize trailing slashes) for accurate duplicate detection.
 - [x] Add unit tests covering all 5 types + linked-image edge cases + duplicate detection.
 
@@ -193,39 +193,40 @@ flowchart LR
 ### Tasks
 
 #### 3.1 Instant Offline Full-Text Search (`lib/search/index.ts`)
-- [ ] Integrate **MiniSearch** indexing `title` (boost 3), `userNotes` (boost 2), `postMeta.bodyText` (boost 1.5), `quoteMeta.text` (boost 1.5), `imageMeta.altText`, `domain` (boost 1.5), and `url`.
-- [ ] Enable prefix search + fuzzy matching (`fuzzy: 0.2`) and serialize the index snapshot in IndexedDB for near-instant startup.
-- [ ] Wire incremental `add` / `replace` / `discard` updates on every item create, edit, restore, or delete.
-- [ ] Connect instant search input in both **Side Panel** and **Full-Tab Dashboard**, composing seamlessly with active Type and Category filters + empty-state hints.
+- [x] Integrate **MiniSearch** indexing `title` (boost 3), `userNotes` (boost 2), `postMeta.bodyText` (boost 1.5), `quoteMeta.text` (boost 1.5), `imageMeta.altText`, `domain` (boost 1.5), and `url`. Also indexes post author name/handle and video channel (boost 1).
+- [x] Enable prefix search + fuzzy matching (`fuzzy: 0.2`) and serialize the index snapshot in IndexedDB for near-instant startup (`meta` table, schema v2; snapshot carries a schema version and is rebuilt when it changes).
+- [x] Wire incremental `add` / `replace` / `discard` updates on every item create, edit, restore, or delete. Each page diffs the live vault against the index by `id` + `updatedAt` (`SearchIndex.sync`), so changes from any context (background captures, enrichment, other tabs) are picked up.
+- [x] Connect instant search input in both **Side Panel** and **Full-Tab Dashboard**, composing seamlessly with active Type and Category filters + empty-state hints. Results rank by relevance while a query is active; `/` focuses the search box, `Escape` clears it.
 
 #### 3.2 Bulk Actions & Trash Management
-- [ ] Add multi-select mode in Dashboard (checkbox on hover + `Shift+Click` range select + floating bottom action bar).
-- [ ] Support bulk **Add/Move Category**, bulk **Pin/Unpin**, bulk **Move to Trash**, and **Empty Trash** (with full orphan blob garbage collection).
+- [x] Add multi-select mode in Dashboard (checkbox on hover + `Shift+Click` range select + floating bottom action bar). Also `Ctrl/Cmd+Click` to start selecting, `Ctrl/Cmd+A` select all, `Esc` clear; dragging a selected card onto a sidebar category files the whole selection.
+- [x] Support bulk **Add/Move Category**, bulk **Pin/Unpin**, bulk **Move to Trash**, and **Empty Trash** (with full orphan blob garbage collection). *Move* files items into only that category; category views add *Remove from …*; Trash view offers bulk **Restore** and **Delete Permanently**.
 
 #### 3.3 Self-Contained Local ZIP Backup & Restore (`lib/backup/zip.ts`)
-- [ ] Implement **Export Vault (.zip)** using `fflate`:
-  - Serialize `vault.json` (schema version, export timestamp, `items`, `categories`, `settings`).
-  - Stream all referenced `blobs` into `/media/<hash>.<ext>` (with `store` level 0 for already-compressed WebP/JPEG/PNG for instant speed).
+- [x] Implement **Export Vault (.zip)** using `fflate`:
+  - Serialize `vault.json` (schema version, export timestamp, `items`, `categories`, `settings`). Also a `media` index (hash, MIME, size, path); pinned dock slots are left out because they are derived from categories.
+  - Stream all referenced `blobs` into `/media/<hash>.<ext>` (with `store` level 0 for already-compressed WebP/JPEG/PNG for instant speed). GIF/AVIF are stored too; SVG and other formats are deflated.
   - Show progress indicator and trigger browser download (`vault-backup-YYYY-MM-DD.zip`).
-- [ ] Implement **Import Vault (.zip)**:
-  - Validate `vault.json` version and structure cleanly before mutating DB.
-  - Deduplicate blobs by SHA-256 hash and merge items/categories safely (skip exact duplicates, preserve existing data).
-  - Rebuild MiniSearch index automatically after import.
-- [ ] Write `bun test` round-trip test verifying export → wipe DB → import restores 100% of items, categories, rules, and binary blobs accurately.
+- [x] Implement **Import Vault (.zip)**:
+  - Validate `vault.json` version and structure cleanly before mutating DB. The archive is read through its central directory (`lib/backup/zipfile.ts`) with `Blob.slice`, so it is never loaded whole; ZIP64 is rejected.
+  - Deduplicate blobs by SHA-256 hash and merge items/categories safely (skip exact duplicates, preserve existing data). Every media file is re-hashed and must match its name; failures are skipped and reported. Items already present (same id, or same image / URL like capture dedup) are skipped and their categories merged. All writes happen in one transaction.
+  - Rebuild MiniSearch index automatically after import. Each page's index syncs with the live vault (3.1), so imported items are indexed incrementally.
+  - Settings: restoring into an empty vault applies the backup's settings; otherwise only the blocklist is merged.
+- [x] Write `bun test` round-trip test verifying export → wipe DB → import restores 100% of items, categories, rules, and binary blobs accurately (`lib/backup/zip.test.ts`, plus an e2e export → Delete All → import through real downloads).
 
 #### 3.4 Extension Settings & Controls
-- [ ] Build Settings view inside Dashboard (and quick gear icon link from Side Panel):
+- [x] Build Settings view inside Dashboard (and quick gear icon link from Side Panel). Route: `dashboard.html#settings`; the gear focuses an open Dashboard tab.
   - **Floating Dropzone:** Global toggle, dock edge (`Right` / `Left` / `Bottom`), trigger mode (`On valid drag` vs. `Hold Alt/Option`), editable per-domain blocklist.
-  - **Sidebar Customization:** Toggle visibility of individual built-in types (`Images`, `Posts`, `Links`, `Videos`, `Quotes`).
-  - **Appearance:** `System` / `Light` / `Dark` theme synced across Side Panel, Dashboard, and Floating Shadow DOM Dock.
-  - **Storage & Data:** Live `navigator.storage.estimate()` usage bar, item & media counts, Export/Import ZIP buttons, and **"Clear All Local Data"** with two-step confirmation.
+  - **Sidebar Customization:** Toggle visibility of individual built-in types (`Images`, `Posts`, `Links`, `Videos`, `Quotes`). Applies to the Dashboard sidebar, its type chips and the Side Panel pills.
+  - **Appearance:** `System` / `Light` / `Dark` theme synced across Side Panel, Dashboard, and Floating Shadow DOM Dock. Tailwind's `dark` variant is class-based (`.dark` on `<html>`); the dock reads `data-theme`; the last theme is cached in `localStorage` to avoid a flash on load.
+  - **Storage & Data:** Live `navigator.storage.estimate()` usage bar, item & media counts, Export/Import ZIP buttons, and **"Clear All Local Data"** with two-step confirmation (button, then type `DELETE`).
 
 #### 3.5 Performance, Security & Release QA Hardening
-- [ ] **Scale & Memory Test:** Seed 1,000+ local images and 5,000+ items; verify `< 30 ms` search latency, smooth 60fps virtualized masonry scroll, and zero `ObjectURL` memory leaks in Chrome DevTools Memory profiler.
-- [ ] **Offline Verification:** Disconnect network completely and verify every saved Image, Post, Link thumbnail, Video thumbnail, and Quote renders cleanly.
-- [ ] **MV3 Lifecycle Test:** Manually terminate background service worker in `chrome://extensions` mid-session and confirm captures, context menus, and state resume with zero dropped items.
-- [ ] **Security Audit:** Verify malicious HTML in dragged `text/html` and `<script>` inside dragged `.svg` files cannot execute in Side Panel or Dashboard.
-- [ ] **Cross-Browser Build & Packaging:** Run `wxt build` (Chrome/Chromium) and `wxt build -b firefox` (verify `sidebarAction` parity); verify clean extension zip packages and minimal permission disclosures.
+- [x] **Scale & Memory Test:** Seed 1,000+ local images and 5,000+ items; verify `< 30 ms` search latency, smooth 60fps virtualized masonry scroll, and zero `ObjectURL` memory leaks in Chrome DevTools Memory profiler. Automated as `bun run e2e:scale` (`e2e/scale.e2e.ts`, report in `e2e/artifacts/scale-report.json`) plus `lib/search/scale.test.ts` in `bun check`. Last run: first card in ~300–450 ms, in-engine search 0.1–2 ms (UI round trip ~60–130 ms via Playwright), Masonry at a fast 120 px/frame scroll p50 16.7 ms = 60 fps (p95 33 ms, no frames > 50 ms), a 600 px/frame stress fling p50 33 ms; object URLs created 2,120, live afterwards 40 = cards on screen (no leak). Card images use `decoding="async"`.
+- [x] **Offline Verification:** Disconnect network completely and verify every saved Image, Post, Link thumbnail, Video thumbnail, and Quote renders cleanly. e2e: Side Panel images offline, and every smart view in the Dashboard offline with all `<img>` decoded from local blobs.
+- [x] **MV3 Lifecycle Test:** Manually terminate background service worker in `chrome://extensions` mid-session and confirm captures, context menus, and state resume with zero dropped items. e2e stops the worker via CDP (`ServiceWorker.stopWorker`, as chrome://serviceworker-internals does) and saves through the dock afterwards. Hardening: Referer DNR session rules orphaned by a killed worker are removed at worker start (worker and pages use separate id ranges, so a page's in-flight rule is never removed); context menus are also rebuilt on `onStartup` (Firefox does not persist them). Drag context already lives in `storage.session`.
+- [x] **Security Audit:** Verify malicious HTML in dragged `text/html` and `<script>` inside dragged `.svg` files cannot execute in Side Panel or Dashboard. e2e drops hostile HTML (`onerror`, `<script>`, `onmouseover`) and a scripted SVG, renders both (SVG full-size in the lightbox) and asserts nothing ran and no handler attributes or inline scripts exist; no extension page logs a CSP violation or uncaught error during the whole run. Found and fixed: relative/non-http `<img src>` and `javascript:` hrefs in dragged HTML were kept (the image was fetched from the extension origin and the drop failed); they are now dropped, so the text is saved. `openInNewTab` only opens http(s) URLs, since imported backups may contain any string. No `innerHTML`/`dangerouslySetInnerHTML` in app code.
+- [x] **Cross-Browser Build & Packaging:** Run `wxt build` (Chrome/Chromium) and `wxt build -b firefox` (verify `sidebarAction` parity); verify clean extension zip packages and minimal permission disclosures. WXT targets Firefox as MV2 (`background.scripts`, `sidebar_action`, `browser_action`). `web-ext lint`: 0 errors; warnings are the missing add-on ID (to choose before AMO submission) and 4 `innerHTML` uses inside bundled React DOM. Firefox declares `data_collection_permissions: none`. The AMO sources zip excludes gitignored local files. Permissions: `storage`, `unlimitedStorage`, `contextMenus`, `declarativeNetRequestWithHostAccess`, `sidePanel` (Chromium), host `<all_urls>` (needed for page capture and Referer-scoped image fetches).
 
 ### Sprint 3 Verification (Definition of Done)
 - Typing in search filters 5,000+ local items in `< 30 ms` with typo tolerance across titles, notes, and saved post bodies.
@@ -242,4 +243,4 @@ flowchart LR
 | **Classification & Rules** | All 5 types, linked-image payloads, URL canonicalization, `ALL`/`ANY` rules, invalid regex safety | Real drags on X, Reddit, Bluesky, Instagram, YouTube, GitHub, Wikipedia, news sites |
 | **Storage & Blobs** | SHA-256 deduplication, `refCount` increment/decrement, orphan GC on permanent delete | Offline mode test, hotlink-protected CDN image test, 1,000-image scroll memory check |
 | **Search & Backup** | MiniSearch persistence + incremental updates; full ZIP export/import round-trip | Fresh browser profile restore test; large backup progress UX |
-| **DOM & Security** | DOMPurify sanitization of untrusted HTML strings | Dragging malicious SVG & script-injected HTML; Shadow DOM CSS isolation on complex sites (Figma, Notion, Trello) |
+| **DOM & Security** | Dragged-HTML URL filtering (no relative / `javascript:` URLs), backup schema validation (hashes, types), SHA-256 check of imported media | Dragging malicious SVG & script-injected HTML; Shadow DOM CSS isolation on complex sites (Figma, Notion, Trello) |

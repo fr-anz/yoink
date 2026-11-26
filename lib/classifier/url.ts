@@ -24,6 +24,7 @@ const TRACKING_PARAMS = new Set([
 const HOST_TRACKING_PARAMS: Array<[RegExp, string[]]> = [
   [/(^|\.)(x|twitter)\.com$/, ["s", "t"]],
   [/(^|\.)reddit\.com$/, ["share_id", "rdt"]],
+  [/(^|\.)youtube\.com$/, ["pp", "feature", "ab_channel"]],
 ];
 
 function isTrackingParam(key: string, host: string): boolean {

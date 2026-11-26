@@ -17,13 +17,16 @@
     "zip": "wxt zip",
     "e2e": "wxt build && bun test --timeout 60000 ./e2e/extension.e2e.ts",
     "e2e:headed": "HEADED=1 bun run e2e",
+    "e2e:scale": "wxt build && bun test --timeout 180000 ./e2e/scale.e2e.ts",
     "prepare": "wxt prepare && lefthook install"
   },
   "dependencies": {
     "@tanstack/react-virtual": "3.14.26",
     "dexie": "4.4.7",
     "dexie-react-hooks": "4.4.0",
+    "fflate": "0.8.3",
     "lucide-react": "1.75.0",
+    "minisearch": "7.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

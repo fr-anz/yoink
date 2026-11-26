@@ -7,7 +7,12 @@ import { bufferDragContext } from "../lib/dragContext";
 import { enrichItem, type EnrichDeps } from "../lib/enrich";
 import { fetchPageMetadata } from "../lib/extractors/og";
 import { POST_PAGE_PATTERNS } from "../lib/extractors/posts";
-import { blobToDataUrl, fetchImageWithReferer, loadImageBlob } from "../lib/media/fetcher";
+import {
+  blobToDataUrl,
+  clearStaleRefererRules,
+  fetchImageWithReferer,
+  loadImageBlob,
+} from "../lib/media/fetcher";
 import { makeThumbnail } from "../lib/media/thumbnail";
 import {
   isMessage,
@@ -68,11 +73,16 @@ function registerContextMenus(categories: readonly DockCategory[]) {
   });
 }
 
-async function openDashboard() {
-  const url = browser.runtime.getURL("/dashboard.html");
-  const [existing] = await browser.tabs.query({ url });
+const syncMenus = () =>
+  void getSettings().then((s) => registerContextMenus(s.pinnedDockCategories));
+
+async function openDashboard({ page }: { page?: "settings" } = {}) {
+  const base = browser.runtime.getURL("/dashboard.html");
+  // The Dashboard routes on the hash; changing only the hash does not reload an open tab.
+  const url = page ? `${base}#${page}` : base;
+  const [existing] = await browser.tabs.query({ url: `${base}*` });
   if (existing?.id !== undefined) {
-    await browser.tabs.update(existing.id, { active: true });
+    await browser.tabs.update(existing.id, page ? { active: true, url } : { active: true });
     if (existing.windowId !== undefined)
       await browser.windows.update(existing.windowId, { focused: true });
   } else {
@@ -212,11 +222,18 @@ export default defineBackground(() => {
     );
   }
 
+  // Runs on every worker start (install, browser start, wake after idle termination).
+  void clearStaleRefererRules();
+
   browser.runtime.onInstalled.addListener(() => {
-    void getSettings().then((s) => registerContextMenus(s.pinnedDockCategories));
+    syncMenus();
     void requestPersistentStorage();
   });
-  browser.runtime.onStartup.addListener(() => void requestPersistentStorage());
+  // Chrome persists menus across restarts; Firefox does not, so rebuild them (idempotent).
+  browser.runtime.onStartup.addListener(() => {
+    syncMenus();
+    void requestPersistentStorage();
+  });
   // Pinned categories are mirrored into settings by the dashboard; keep the submenu in sync.
   watchSettings((s) => {
     if (JSON.stringify(s.pinnedDockCategories) !== menuCategoriesKey)

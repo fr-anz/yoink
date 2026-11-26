@@ -1,9 +1,8 @@
-import { createRoot, type Root } from "react-dom/client";
 import { browser } from "wxt/browser";
 import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 import { defineContentScript } from "wxt/utils/define-content-script";
 
-import { FloatingDock, pushToast } from "./FloatingDock";
+import { createDock, type Dock } from "./dock";
 import "./dock.css";
 import { liveContext } from "../../lib/extractors/drag";
 import { readImageInPage } from "../../lib/media/fetcher";
@@ -17,20 +16,14 @@ export default defineContentScript({
   matches: ["<all_urls>"],
   cssInjectionMode: "ui",
   async main(ctx) {
-    const ui = await createShadowRootUi<Root>(ctx, {
+    const ui = await createShadowRootUi<Dock>(ctx, {
       name: "extdrop-dock",
       position: "inline",
       anchor: "html",
       // Keep page keyboard shortcuts from firing while interacting with the toast.
       isolateEvents: true,
-      onMount(container, _shadow, host) {
-        const root = createRoot(container);
-        root.render(<FloatingDock host={host} />);
-        return root;
-      },
-      onRemove(root) {
-        root?.unmount();
-      },
+      onMount: (container, _shadow, host) => createDock(container, host),
+      onRemove: (dock) => dock?.destroy(),
     });
     ui.mount();
 
@@ -46,7 +39,7 @@ export default defineContentScript({
     browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (!isMessage(message)) return false;
       if (message.type === "SHOW_TOAST") {
-        pushToast(message.result);
+        ui.mounted?.pushToast(message.result);
         sendResponse({ ok: true } satisfies MessageResponse<"SHOW_TOAST">);
         return false;
       }

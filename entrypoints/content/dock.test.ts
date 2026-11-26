@@ -1,0 +1,76 @@
+import { beforeEach, expect, test } from "bun:test";
+import { Window } from "happy-dom";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+
+import { createDock } from "./dock";
+import { DEFAULT_SETTINGS, updateSettings } from "../../lib/settings";
+
+beforeEach(() => fakeBrowser.reset());
+
+function mount() {
+  const win = new Window({ url: "https://example.com/page" });
+  const doc = win.document as unknown as Document;
+  const host = doc.createElement("div");
+  const container = doc.createElement("div");
+  doc.body.append(host, container);
+  const dock = createDock(container, host, win as unknown as typeof window);
+  const $ = <T extends Element = HTMLElement>(sel: string) => container.querySelector<T>(sel);
+  const $$ = (sel: string) => [...container.querySelectorAll<HTMLElement>(sel)];
+  return { win, dock, container, $, $$ };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 10));
+
+test("renders Quick Save plus pinned categories and follows settings live", async () => {
+  await updateSettings({ theme: "dark", dock: { ...DEFAULT_SETTINGS.dock, edge: "left" } });
+  const { $, $$, dock } = mount();
+  await tick();
+  expect($(".root")?.dataset.theme).toBe("dark");
+  expect($(".dock")?.className).toBe("dock dock--left");
+  expect($$("[data-slot]").map((s) => s.dataset.slot)).toEqual(["quick"]);
+  expect($(".dock")?.dataset.open).toBe("false");
+
+  await updateSettings({
+    pinnedDockCategories: [
+      { id: "c1", name: "Design", icon: "🎨", color: "rgb(255, 0, 0)" },
+      // Category names are user input: they must render as text, never markup.
+      { id: "c2", name: '<img src=x onerror="alert(1)">', icon: "", color: "" },
+    ],
+  });
+  await tick();
+  const slots = $$("[data-slot]");
+  expect(slots.map((s) => s.dataset.slot)).toEqual(["quick", "c1", "c2"]);
+  expect(slots[1]?.querySelector(".slot__icon")?.textContent).toBe("🎨");
+  expect(slots[1]?.style.borderColor).toBe("rgb(255, 0, 0)");
+  expect(slots[2]?.querySelector(".slot__label")?.textContent).toBe(
+    '<img src=x onerror="alert(1)">',
+  );
+  expect(slots[2]?.querySelector("img")).toBeNull();
+  expect(slots[2]?.querySelector(".slot__icon svg")).not.toBeNull();
+  dock.destroy();
+});
+
+test("toasts show Undo for fresh saves and can be dismissed", () => {
+  const { dock, $ } = mount();
+  const item = { id: "a", type: "image", title: "x" } as never;
+  dock.pushToast({ status: "saved", item });
+  expect($(".toast")?.className).toBe("toast toast--ok");
+  expect($(".toast__text")?.textContent).toBe("Saved to Images");
+  expect($(".toast__action")?.textContent).toContain("Undo");
+
+  dock.pushToast({ status: "duplicate", item });
+  expect($(".toast__text")?.textContent).toBe("Already saved in Images");
+  expect($(".toast__action")).toBeNull();
+  $<HTMLButtonElement>(".toast__close")?.click();
+  expect($(".toast")).toBeNull();
+  dock.destroy();
+});
+
+test("destroy removes the dock and stops reacting to settings", async () => {
+  const { dock, container } = mount();
+  dock.destroy();
+  expect(container.children).toHaveLength(0);
+  await updateSettings({ theme: "dark" });
+  await tick();
+  expect(container.children).toHaveLength(0);
+});

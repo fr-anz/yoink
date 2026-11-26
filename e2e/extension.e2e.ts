@@ -114,6 +114,29 @@ async function dockOpensFor(source: Locator, screenshot?: string): Promise<boole
 
 const byTitle = (items: SavedItem[], title: string) => items.filter((i) => i.title === title);
 
+/** Poll a condition (Bun's expect has no `poll`). */
+async function expectEventually(check: () => boolean, timeout = 10_000): Promise<void> {
+  const deadline = Date.now() + timeout;
+  const tick = async (): Promise<void> => {
+    if (check()) return;
+    if (Date.now() > deadline) throw new Error("condition not met in time");
+    await Bun.sleep(50);
+    return tick();
+  };
+  return tick();
+}
+
+/** Uncaught errors and CSP violations in extension pages; asserted empty at the end of the run. */
+const pageProblems: string[] = [];
+function watchExtensionPage(p: Page) {
+  const isExtension = () => p.url().startsWith("chrome-extension://");
+  p.on("pageerror", (e) => isExtension() && pageProblems.push(`${p.url()}: ${e.message}`));
+  p.on("console", (m) => {
+    if (isExtension() && /Content Security Policy|Refused to/.test(m.text()))
+      pageProblems.push(`${p.url()}: ${m.text()}`);
+  });
+}
+
 beforeAll(async () => {
   mkdirSync(ARTIFACTS, { recursive: true });
   site = startServer();
@@ -123,6 +146,7 @@ beforeAll(async () => {
     viewport: { width: 1100, height: 900 },
     args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
   });
+  ctx.on("page", watchExtensionPage);
   sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker"));
   extensionId = new URL(sw.url()).host;
   page = await ctx.newPage();
@@ -228,11 +252,28 @@ describe("floating dock capture", () => {
   test("Undo removes a fresh capture", async () => {
     const before = (await vault()).items.length;
     await dragToDock(page.locator("#video"));
-    await toast("Saved to Images");
+    // A thumbnail linking to a video saves the video (the thumbnail becomes its preview).
+    await toast("Saved to Videos");
     expect((await vault()).items).toHaveLength(before + 1);
     await page.locator("extdrop-dock .toast__action").click();
     await toast("Removed");
     expect((await vault()).items).toHaveLength(before);
+  });
+  test("a video that cannot be dragged natively is saved by press-and-drag onto the dock", async () => {
+    const before = (await vault()).items.length;
+    await dragToDock(page.locator("#previewvideo"));
+    await toast("Saved to Videos");
+    const saved = (await vault()).items.find((i) => i.url?.includes("nYxC9j1Bnrw"));
+    expect(saved).toMatchObject({ type: "video", videoMeta: { platform: "youtube" } });
+    expect((await vault()).items).toHaveLength(before + 1);
+    // Ending the drag does not also click the video; a plain click still does.
+    expect(
+      await page.evaluate(() => (window as unknown as { previewClicks: number }).previewClicks),
+    ).toBe(0);
+    await page.locator("#previewvideo").click();
+    expect(
+      await page.evaluate(() => (window as unknown as { previewClicks: number }).previewClicks),
+    ).toBe(1);
   });
 });
 
@@ -283,6 +324,23 @@ describe("side panel", () => {
     await panel.screenshot({ path: `${ARTIFACTS}/sidepanel.png` });
   });
 
+  test("search tolerates typos and composes with the type pills", async () => {
+    const search = panel.getByRole("searchbox", { name: "Search library" });
+    await search.fill("githb");
+    await panel.getByText("jack's first tweet").waitFor({ state: "detached" });
+    expect(await panel.locator("main article p:first-child").allTextContents()).toEqual([
+      "Bun on GitHub",
+    ]);
+
+    await panel.getByRole("button", { name: "Posts", exact: true }).click();
+    await panel.getByText("No items match “githb” here.").waitFor();
+    await panel.getByRole("button", { name: "Search all items" }).click();
+    await panel.getByText("Bun on GitHub").waitFor();
+
+    await search.press("Escape");
+    await panel.getByText("jack's first tweet").waitFor();
+  });
+
   test("OS image file dropped into the panel is saved under Images", async () => {
     await panel.evaluate((bytes) => {
       const dt = new DataTransfer();
@@ -313,9 +371,9 @@ describe("side panel", () => {
         new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }),
       );
     });
-    await panel.getByText("Saved to Images").waitFor();
+    await panel.getByText("Saved to Videos").waitFor();
     expect(byTitle((await vault()).items, "Video thumb")[0]).toMatchObject({
-      type: "image",
+      type: "video",
       url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
       sourcePageUrl: site.pageUrl,
     });
@@ -339,12 +397,12 @@ describe("side panel", () => {
       await panel.waitForFunction(
         () => {
           const all = Array.from(document.querySelectorAll<HTMLImageElement>("main img"));
-          return all.length >= 5 && all.every((img) => img.complete && img.naturalWidth > 0);
+          return all.length >= 4 && all.every((img) => img.complete && img.naturalWidth > 0);
         },
         undefined,
         { timeout: 10_000 },
       );
-      expect(await imgs.count()).toBeGreaterThanOrEqual(5);
+      expect(await imgs.count()).toBeGreaterThanOrEqual(4);
       await panel.screenshot({ path: `${ARTIFACTS}/sidepanel-images-offline.png` });
     } finally {
       await ctx.setOffline(false);
@@ -416,6 +474,64 @@ describe("dashboard, categories and rules", () => {
     await dash.getByText("Saved to Links · Design Inspo").waitFor();
   });
 
+  test("search finds a fresh capture and composes with views", async () => {
+    await nav(/^All/).click();
+    await dash.keyboard.press("/");
+    const search = dash.getByRole("searchbox", { name: "Search library" });
+    expect(await search.evaluate((el) => el === document.activeElement)).toBe(true);
+    await dash.keyboard.type("playwright");
+    // The capture from the previous test is indexed incrementally (matched via its URL).
+    await dash.getByRole("article", { name: "Red square" }).waitFor({ state: "detached" });
+    expect(await dash.locator("main article").count()).toBeGreaterThanOrEqual(1);
+    expect(await dash.getByLabel("Sort").inputValue()).toBe("relevance");
+
+    await nav(/^Posts/).click();
+    await dash.getByText("No items match “playwright” in this view.").waitFor();
+    await dash.getByRole("button", { name: "Search all items" }).click();
+    await dash.locator("main article").first().waitFor();
+    await dash.screenshot({ path: `${ARTIFACTS}/dashboard-search.png` });
+
+    await search.press("Escape");
+    await dash.getByRole("article", { name: "Red square" }).waitFor();
+  });
+
+  test("bulk select: Shift+Click range, pin, trash, then select all and restore", async () => {
+    await nav(/^Images/).click();
+    const boxes = dash.getByRole("checkbox", { name: /^Select / });
+    await dash.getByRole("article").first().hover();
+    await boxes.first().click();
+    const bar = dash.getByRole("toolbar", { name: "Selection actions" });
+    await bar.getByText("1 selected").waitFor();
+    await boxes.nth(2).click({ modifiers: ["Shift"] });
+    await bar.getByText("3 selected").waitFor();
+    const titles = await dash
+      .locator('article[aria-selected="true"]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")!));
+    expect(titles).toHaveLength(3);
+    const selected = async () =>
+      (await vault()).items.filter((i) => titles.includes(i.title) && i.type === "image");
+
+    await bar.getByRole("button", { name: "Pin", exact: true }).click();
+    await dash.getByText("Pinned 3 items").waitFor();
+    expect((await selected()).every((i) => i.isPinned)).toBe(true);
+    await bar.getByRole("button", { name: "Unpin", exact: true }).click();
+    await dash.getByText("Unpinned 3 items").waitFor();
+    await dash.screenshot({ path: `${ARTIFACTS}/dashboard-bulk.png` });
+
+    await bar.getByRole("button", { name: "Move to Trash" }).click();
+    await dash.getByText("Moved 3 items to Trash").waitFor();
+    await bar.waitFor({ state: "detached" });
+    expect((await selected()).every((i) => i.deletedAt)).toBe(true);
+
+    await nav(/^Trash/).click();
+    await dash.locator("main h2").click(); // keyboard focus out of the search box
+    await dash.keyboard.press("ControlOrMeta+a");
+    await bar.getByText(`${await dash.getByRole("article").count()} selected`).waitFor();
+    await bar.getByRole("button", { name: "Restore" }).click();
+    await dash.getByText(/^Restored \d+ items?$/).waitFor();
+    expect((await selected()).every((i) => !i.deletedAt)).toBe(true);
+  });
+
   test("Trash: delete permanently removes the unreferenced blob", async () => {
     const [blue] = byTitle((await vault()).items, "Protected blue");
     await nav(/^All/).click();
@@ -442,5 +558,272 @@ describe("dashboard, categories and rules", () => {
     expect(items).toHaveLength(before);
     expect(items.every((i) => !i.categoryIds.includes(categoryId))).toBe(true);
     expect((await getStoredSettings()).pinnedDockCategories).toEqual([]);
+  });
+});
+
+const shadowRoot = () =>
+  page.evaluate(() => {
+    const root = document.querySelector("extdrop-dock")?.shadowRoot;
+    return {
+      theme: root?.querySelector<HTMLElement>(".root")?.dataset.theme,
+      dockClass: root?.querySelector(".dock")?.className,
+    };
+  });
+
+const byId = (items: SavedItem[]) => items.toSorted((a, b) => a.id.localeCompare(b.id));
+const blobKey = (b: Blobs) =>
+  b
+    .map(({ hash, refCount, sizeBytes, mimeType }) => ({ hash, refCount, sizeBytes, mimeType }))
+    .toSorted((x, y) => x.hash.localeCompare(y.hash));
+
+describe("settings, theme and backup", () => {
+  let settings: Page;
+  beforeAll(async () => {
+    settings = await ctx.newPage();
+    await settings.goto(`chrome-extension://${extensionId}/dashboard.html#settings`);
+    await settings.getByRole("heading", { name: "Settings" }).waitFor();
+  });
+
+  test("theme, dock edge and blocklist apply live to the page dock", async () => {
+    await settings
+      .getByRole("radiogroup", { name: "Theme" })
+      .getByRole("radio", { name: "Dark" })
+      .click();
+    await settings.waitForFunction(() => document.documentElement.classList.contains("dark"));
+    await page.waitForFunction(
+      () =>
+        document.querySelector("extdrop-dock")?.shadowRoot?.querySelector<HTMLElement>(".root")
+          ?.dataset.theme === "dark",
+    );
+    await settings.screenshot({ path: `${ARTIFACTS}/settings-dark.png`, fullPage: true });
+    await settings
+      .getByRole("radiogroup", { name: "Theme" })
+      .getByRole("radio", { name: "Light" })
+      .click();
+    await settings.waitForFunction(() => !document.documentElement.classList.contains("dark"));
+
+    await settings
+      .getByRole("radiogroup", { name: "Dock edge" })
+      .getByRole("radio", { name: "Left" })
+      .click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector("extdrop-dock")?.shadowRoot?.querySelector(".dock--left") !== null,
+    );
+    expect((await shadowRoot()).dockClass).toContain("dock--left");
+    await settings
+      .getByRole("radiogroup", { name: "Dock edge" })
+      .getByRole("radio", { name: "Right" })
+      .click();
+
+    await settings.getByLabel("Domain to block").fill("https://www.Example.org/some/page");
+    await settings.getByRole("button", { name: "Block site" }).click();
+    await settings.getByRole("list", { name: "Blocked sites" }).getByText("example.org").waitFor();
+    expect((await getStoredSettings()).blocklist).toEqual(["example.org"]);
+    await settings.getByRole("button", { name: "Unblock example.org" }).click();
+    await settings.getByRole("list", { name: "Blocked sites" }).waitFor({ state: "detached" });
+    expect((await getStoredSettings()).blocklist).toEqual([]);
+  });
+
+  test("hiding a built-in type removes it from the sidebar", async () => {
+    const quotes = settings
+      .getByRole("navigation", { name: "Library" })
+      .getByRole("button", { name: /^Quotes/ });
+    await quotes.waitFor();
+    await settings.getByRole("checkbox", { name: "Quotes" }).uncheck();
+    await quotes.waitFor({ state: "detached" });
+    expect((await getStoredSettings()).hiddenTypes).toEqual(["quote"]);
+    await settings.getByRole("checkbox", { name: "Quotes" }).check();
+    await quotes.waitFor();
+  });
+
+  test("the Side Panel gear opens Settings in the Dashboard", async () => {
+    await settings.goto(`chrome-extension://${extensionId}/dashboard.html`);
+    await settings.getByRole("heading", { name: "Settings" }).waitFor({ state: "detached" });
+    const panel = await ctx.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+    await panel.getByRole("button", { name: "Settings" }).click();
+    // The background focuses an existing Dashboard tab (any of them) and routes it to #settings.
+    const dashboards = ctx.pages().filter((p) => p.url().includes("/dashboard.html"));
+    await Promise.any(
+      dashboards.map(async (p) => {
+        await p.waitForURL(/dashboard\.html#settings$/, { timeout: 10_000 });
+        await p.getByRole("heading", { name: "Settings" }).waitFor({ timeout: 5_000 });
+      }),
+    );
+    await panel.close();
+    await settings.goto(`chrome-extension://${extensionId}/dashboard.html#settings`);
+    await settings.getByRole("heading", { name: "Settings" }).waitFor();
+  });
+
+  test("export → delete all local data → import restores the vault", async () => {
+    const before = await vault();
+    expect(before.items.length).toBeGreaterThan(5);
+
+    const download = settings.waitForEvent("download");
+    await settings.getByRole("button", { name: "Export Vault (.zip)" }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/^vault-backup-\d{4}-\d{2}-\d{2}\.zip$/);
+    const zipPath = `${ARTIFACTS}/${file.suggestedFilename()}`;
+    await file.saveAs(zipPath);
+    await settings.getByText(/^Exported backup/).waitFor();
+
+    await settings.getByRole("button", { name: "Delete All Local Data…" }).click();
+    const confirm = settings.getByRole("button", { name: "Delete everything" });
+    expect(await confirm.isDisabled()).toBe(true);
+    await settings.getByLabel("Type DELETE to confirm").fill("DELETE");
+    await confirm.click();
+    await settings.getByText("All local data deleted").waitFor();
+    expect(await vault()).toEqual({ items: [], blobs: [] });
+
+    await settings.getByLabel("Backup file to import").setInputFiles(zipPath);
+    await settings
+      .getByText(new RegExp(`^Imported ${before.items.length} items`))
+      .waitFor({ timeout: 15_000 });
+    const after = await vault();
+    expect(byId(after.items)).toEqual(byId(before.items));
+    expect(blobKey(after.blobs)).toEqual(blobKey(before.blobs));
+    await settings.screenshot({ path: `${ARTIFACTS}/settings-storage.png`, fullPage: true });
+  });
+});
+
+const pwned = (p: Page) =>
+  p.evaluate(() => ({
+    flag: (window as unknown as { pwnedFlag?: number }).pwnedFlag,
+    handlers: document.querySelectorAll("[onerror],[onload],[onmouseover]").length,
+    scripts: [...document.scripts].filter((s) => !s.src).length,
+  }));
+
+describe("release hardening", () => {
+  const EVIL_HTML =
+    '<img src="x" onerror="window.pwnedFlag=1"><script>window.pwnedFlag=2</script>' +
+    '<b onmouseover="window.pwnedFlag=3">Hostile</b> markup';
+  const EVIL_SVG =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" onload="top.pwnedFlag=4">' +
+    '<script>top.pwnedFlag=5</script><rect width="40" height="40" fill="teal"/></svg>';
+
+  test("hostile text/html and a scripted SVG are stored inert and never execute", async () => {
+    const panel = await ctx.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+    await panel.getByRole("heading", { name: "ExtDrop" }).waitFor();
+    await panel.evaluate(
+      ({ html, svg }) => {
+        const root = document.querySelector("#root > div")!;
+        const drop = (dt: DataTransfer) => {
+          for (const type of ["dragover", "drop"])
+            root.dispatchEvent(
+              new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }),
+            );
+        };
+        const htmlDrop = new DataTransfer();
+        htmlDrop.setData("text/html", html);
+        htmlDrop.setData("text/plain", "Hostile markup");
+        drop(htmlDrop);
+        const fileDrop = new DataTransfer();
+        fileDrop.items.add(new File([svg], "evil.svg", { type: "image/svg+xml" }));
+        setTimeout(() => drop(fileDrop), 300);
+      },
+      { html: EVIL_HTML, svg: EVIL_SVG },
+    );
+    await panel.getByText("Saved to Images").waitFor();
+    const { items } = await vault();
+    const quote = items.find((i) => i.quoteMeta?.text.includes("Hostile"));
+    expect(quote?.quoteMeta?.text).not.toContain("<");
+    expect(JSON.stringify(quote)).not.toContain("onerror");
+    expect(byTitle(items, "evil.svg")[0]?.imageMeta?.mimeType).toBe("image/svg+xml");
+
+    // Render both in the Dashboard, including the full-resolution SVG in the lightbox.
+    const dash = await ctx.newPage();
+    await dash.goto(`chrome-extension://${extensionId}/dashboard.html`);
+    await dash.getByRole("article", { name: "evil.svg" }).click();
+    const full = dash.getByRole("dialog").locator("img").first();
+    await full.waitFor();
+    await dash.waitForFunction(() => {
+      const img = document.querySelector<HTMLImageElement>("[role=dialog] img");
+      return img?.complete && img.naturalWidth > 0;
+    });
+    await dash.keyboard.press("Escape");
+    const clean = { flag: undefined, handlers: 0, scripts: 0 };
+    expect(await Promise.all([pwned(panel), pwned(dash)])).toEqual([clean, clean]);
+    await panel.close();
+    await dash.close();
+  });
+
+  test("every saved type renders offline in the Dashboard", async () => {
+    const dash = await ctx.newPage();
+    await ctx.setOffline(true);
+    try {
+      await dash.goto(`chrome-extension://${extensionId}/dashboard.html`);
+      await dash.getByRole("article").first().waitFor();
+      // Views are visited one after another (each click re-renders the canvas).
+      const visit = async (navs: string[]): Promise<void> => {
+        const [nav, ...rest] = navs;
+        if (!nav) return;
+        await dash
+          .getByRole("navigation", { name: "Library" })
+          .getByRole("button", { name: new RegExp(`^${nav}`) })
+          .click();
+        await dash.getByRole("article").first().waitFor();
+        // Every image on the canvas (thumbnails, favicons, attachments) comes from a local blob.
+        await dash.waitForFunction(
+          () =>
+            [...document.querySelectorAll<HTMLImageElement>("main img")].every(
+              (i) => i.complete && i.naturalWidth > 0,
+            ),
+          undefined,
+          { timeout: 10_000 },
+        );
+        return visit(rest);
+      };
+      await visit(["Images", "Posts", "Links", "Videos", "Quotes"]);
+    } finally {
+      await ctx.setOffline(false);
+      await dash.close();
+    }
+  });
+
+  test("captures keep working after the service worker is terminated", async () => {
+    // Stop the extension worker exactly like chrome://serviceworker-internals "Stop" does.
+    const cdp = await ctx.newCDPSession(page);
+    type Version = { versionId: string; scriptURL: string; runningStatus: string };
+    const versions: Version[] = [];
+    cdp.on("ServiceWorker.workerVersionUpdated", (e: { versions: Version[] }) =>
+      versions.push(...e.versions),
+    );
+    await cdp.send("ServiceWorker.enable");
+    const ours = () =>
+      versions.filter((v) => v.scriptURL.startsWith(`chrome-extension://${extensionId}/`));
+    await expectEventually(() => ours().some((v) => v.runningStatus === "running"));
+    await cdp.send("ServiceWorker.stopWorker", { versionId: ours().at(-1)!.versionId });
+    await expectEventually(() => ours().at(-1)?.runningStatus === "stopped");
+
+    await page.bringToFront();
+    await page.evaluate(() => {
+      const a = Object.assign(document.createElement("a"), {
+        id: "fresh",
+        href: "https://example.com/after-restart",
+        textContent: "After restart",
+      });
+      document.body.prepend(a);
+    });
+    // The dock's message wakes a new worker, which saves the drop.
+    await dragToDock(page.locator("#fresh"));
+    await toast("Saved to Links");
+    sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker"));
+    expect((await vault()).items.some((i) => i.url === "https://example.com/after-restart")).toBe(
+      true,
+    );
+    // No Referer rule from the stopped worker is left behind.
+    expect(
+      await sw.evaluate(async () => {
+        type Rules = { getSessionRules(): Promise<unknown[]> };
+        const api = (globalThis as unknown as { chrome: { declarativeNetRequest: Rules } }).chrome;
+        return (await api.declarativeNetRequest.getSessionRules()).length;
+      }),
+    ).toBe(0);
+  });
+
+  test("no uncaught errors or CSP violations in any extension page during the run", () => {
+    expect(pageProblems).toEqual([]);
   });
 });

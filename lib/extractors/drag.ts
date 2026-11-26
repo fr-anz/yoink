@@ -1,6 +1,6 @@
 import { bestImageSrc } from "./dom";
 import { extractPost } from "./posts";
-import { extractVideo } from "./video";
+import { extractVideo, videoDragUrl } from "./video";
 import type { CapturePayload } from "../../types/vault";
 
 export { bestImageSrc, pickLargestFromSrcset } from "./dom";
@@ -27,8 +27,8 @@ function elementOf(target: EventTarget | null | undefined): Element | undefined 
 }
 
 /**
- * Build a payload from a `dragstart` target. Only `<img>`, `<a href>` and
- * selected text are saveable; anything else (Kanban cards, sliders, custom
+ * Build a payload from a `dragstart` target. Only `<img>`, `<a href>`,
+ * selected text and videos on video sites are saveable; anything else (Kanban cards, sliders, custom
  * draggables) returns `undefined` so the page's own drag is left alone.
  */
 export function payloadFromDragTarget(
@@ -43,6 +43,14 @@ export function payloadFromDragTarget(
   const text = selection?.toString().trim();
   if (text && target instanceof Node && selection?.containsNode(target, true)) {
     return { payload: { ...page, text, ...liveContext(el, page.pageUrl, doc) } };
+  }
+
+  // A playing video or hover preview (made draggable by the dock): save the video itself.
+  if (el.tagName === "VIDEO") {
+    const videoUrl = videoDragUrl(el, doc);
+    return videoUrl
+      ? { payload: { ...page, linkUrl: videoUrl, ...liveContext(el, videoUrl, doc) } }
+      : undefined;
   }
 
   const anchor = el.closest<HTMLAnchorElement>("a[href]");

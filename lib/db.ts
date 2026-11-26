@@ -1,8 +1,9 @@
 import { Dexie, type EntityTable } from "dexie";
 
-import { emptyCounts, filterAndSort, isActive, tallyItem, type LibraryQuery } from "./library";
+import { isActive } from "./library";
 import { sha256Hex } from "./media/hash";
 import { matchesRules } from "./rules/engine";
+import { SearchIndex, type SearchSnapshot } from "./search";
 import type {
   AutoFilterRuleGroup,
   ItemType,
@@ -17,6 +18,8 @@ export class VaultDB extends Dexie {
   items!: EntityTable<SavedItem, "id">;
   blobs!: EntityTable<MediaBlob, "hash">;
   categories!: EntityTable<UserCategory, "id">;
+  /** Derived caches (search index snapshot); safe to drop at any time. */
+  meta!: EntityTable<MetaRecord, "key">;
 
   constructor(name = "extdrop-vault") {
     super(name);
@@ -26,8 +29,11 @@ export class VaultDB extends Dexie {
       blobs: "hash",
       categories: "id, sortOrder",
     });
+    this.version(2).stores({ meta: "key" });
   }
 }
+
+export type MetaRecord = { key: "searchIndex"; value: SearchSnapshot };
 
 export const db = new VaultDB();
 
@@ -144,26 +150,15 @@ export async function findActiveBy(
 }
 
 // ---------------------------------------------------------------------------
-// Library queries
+// Search index snapshot
 
-/** Items for a dashboard view, filtered by type chips and sorted. */
-export async function queryLibrary(vault: VaultDB, query: LibraryQuery): Promise<SavedItem[]> {
-  const { view } = query;
-  const candidates =
-    view.kind === "category"
-      ? await vault.items.where("categoryIds").equals(view.id).toArray()
-      : view.id === "trash"
-        ? // `deletedAt: null` is not a valid index key, so only trashed items are indexed.
-          await vault.items.where("deletedAt").above(0).toArray()
-        : await vault.items.toArray();
-  return filterAndSort(candidates, query);
+/** Restore the persisted index; callers `sync` it with the vault before searching. */
+export async function loadSearchIndex(vault: VaultDB): Promise<SearchIndex> {
+  return SearchIndex.fromSnapshot((await vault.meta.get("searchIndex"))?.value);
 }
 
-/** Live sidebar counts for every smart view and category. */
-export async function libraryCounts(vault: VaultDB) {
-  const counts = emptyCounts();
-  await vault.items.each((item) => tallyItem(counts, item));
-  return counts;
+export async function saveSearchIndex(vault: VaultDB, index: SearchIndex): Promise<void> {
+  await vault.meta.put({ key: "searchIndex", value: index.toSnapshot() });
 }
 
 // ---------------------------------------------------------------------------
@@ -188,37 +183,109 @@ export function restoreItem(vault: VaultDB, id: string, now = Date.now()) {
   return vault.items.update(id, { deletedAt: null, updatedAt: now });
 }
 
+/** Permanently delete items, releasing orphaned blobs. Returns how many existed. */
+export async function hardDeleteItems(vault: VaultDB, ids: readonly string[]): Promise<number> {
+  // Each delete is its own rw transaction; IndexedDB serializes them, so shared blobs are safe.
+  const deleted = await Promise.all(ids.map((id) => hardDeleteItem(vault, id)));
+  return deleted.filter(Boolean).length;
+}
+
 /** Permanently delete everything in Trash, releasing orphaned blobs. Returns the count. */
 export async function emptyTrash(vault: VaultDB): Promise<number> {
-  const ids = await vault.items.where("deletedAt").above(0).primaryKeys();
-  // Each delete is its own rw transaction; IndexedDB serializes them, so shared blobs are safe.
-  await Promise.all(ids.map((id) => hardDeleteItem(vault, id)));
-  return ids.length;
+  return hardDeleteItems(vault, await vault.items.where("deletedAt").above(0).primaryKeys());
+}
+
+/**
+ * Apply `change` to several items in one transaction. Items for which it
+ * returns `undefined` are left untouched. Returns the number updated.
+ */
+async function patchItems(
+  vault: VaultDB,
+  ids: readonly string[],
+  change: (item: SavedItem) => Partial<SavedItem> | undefined,
+  now: number,
+): Promise<number> {
+  return vault.transaction("rw", vault.items, async () => {
+    const updates = (await vault.items.bulkGet([...ids])).flatMap((item) => {
+      const changes = item && change(item);
+      return changes ? [{ key: item.id, changes: { ...changes, updatedAt: now } }] : [];
+    });
+    return updates.length ? vault.items.bulkUpdate(updates) : 0;
+  });
 }
 
 /** Add (or with `remove`, take away) a category on several items. */
-export async function setCategoryOnItems(
+export function setCategoryOnItems(
   vault: VaultDB,
   itemIds: readonly string[],
   categoryId: string,
   { remove = false, now = Date.now() } = {},
 ): Promise<number> {
-  return vault.transaction("rw", vault.items, async () => {
-    const updates = (await vault.items.bulkGet([...itemIds]))
-      .filter((item): item is SavedItem =>
-        Boolean(item && item.categoryIds.includes(categoryId) === remove),
-      )
-      .map((item) => ({
-        key: item.id,
-        changes: {
-          categoryIds: remove
-            ? item.categoryIds.filter((c) => c !== categoryId)
-            : [...item.categoryIds, categoryId],
-          updatedAt: now,
-        },
-      }));
-    return vault.items.bulkUpdate(updates);
-  });
+  return patchItems(
+    vault,
+    itemIds,
+    (item) =>
+      item.categoryIds.includes(categoryId) === remove
+        ? {
+            categoryIds: remove
+              ? item.categoryIds.filter((c) => c !== categoryId)
+              : [...item.categoryIds, categoryId],
+          }
+        : undefined,
+    now,
+  );
+}
+
+/** File items into exactly one category, removing every other category. */
+export function moveItemsToCategory(
+  vault: VaultDB,
+  itemIds: readonly string[],
+  categoryId: string,
+  now = Date.now(),
+): Promise<number> {
+  return patchItems(
+    vault,
+    itemIds,
+    (item) =>
+      item.categoryIds.length === 1 && item.categoryIds[0] === categoryId
+        ? undefined
+        : { categoryIds: [categoryId] },
+    now,
+  );
+}
+
+export function setPinnedOnItems(
+  vault: VaultDB,
+  itemIds: readonly string[],
+  isPinned: boolean,
+  now = Date.now(),
+): Promise<number> {
+  return patchItems(
+    vault,
+    itemIds,
+    (item) => (item.isPinned === isPinned ? undefined : { isPinned }),
+    now,
+  );
+}
+
+/** Move active items to Trash. */
+export function trashItems(vault: VaultDB, itemIds: readonly string[], now = Date.now()) {
+  return patchItems(
+    vault,
+    itemIds,
+    (item) => (isActive(item) ? { deletedAt: now } : undefined),
+    now,
+  );
+}
+
+/** Restore trashed items. */
+export function restoreItems(vault: VaultDB, itemIds: readonly string[], now = Date.now()) {
+  return patchItems(
+    vault,
+    itemIds,
+    (item) => (isActive(item) ? undefined : { deletedAt: null }),
+    now,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -294,6 +361,34 @@ export async function applyRulesToExisting(
       item.categoryIds = [...item.categoryIds, categoryId];
       item.updatedAt = now;
     });
+}
+
+/** Delete every item, blob, category and cache. Irreversible. */
+export async function clearVault(vault: VaultDB): Promise<void> {
+  await vault.transaction("rw", vault.items, vault.blobs, vault.categories, vault.meta, () =>
+    Promise.all([
+      vault.items.clear(),
+      vault.blobs.clear(),
+      vault.categories.clear(),
+      vault.meta.clear(),
+    ]),
+  );
+}
+
+/** Item and media totals for the Settings storage panel. */
+export async function vaultStats(vault: VaultDB) {
+  let mediaBytes = 0;
+  let mediaCount = 0;
+  await vault.blobs.each((b) => {
+    mediaBytes += b.sizeBytes;
+    mediaCount++;
+  });
+  return {
+    items: await vault.items.count(),
+    categories: await vault.categories.count(),
+    mediaCount,
+    mediaBytes,
+  };
 }
 
 /** Ask the browser not to evict the vault under storage pressure. */

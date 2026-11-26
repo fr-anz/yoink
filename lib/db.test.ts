@@ -4,15 +4,21 @@ import {
   emptyTrash,
   findActiveBy,
   hardDeleteItem,
-  libraryCounts,
+  hardDeleteItems,
+  loadSearchIndex,
+  moveItemsToCategory,
   moveToTrash,
   putBlobDeduped,
-  queryLibrary,
   releaseBlobRef,
   restoreItem,
+  restoreItems,
+  saveSearchIndex,
+  setPinnedOnItems,
+  trashItems,
   updateItem,
   VaultDB,
 } from "./db";
+import { countItems } from "./library";
 import { sha256Hex } from "./media/hash";
 import type { SavedItem } from "../types/vault";
 
@@ -122,14 +128,10 @@ test("Trash: move, restore, and empty releases only orphaned blobs", async () =>
 
   await moveToTrash(vault, "a", 50);
   await moveToTrash(vault, "b", 60);
-  expect(
-    (
-      await queryLibrary(vault, { view: { kind: "smart", id: "trash" }, types: [], sort: "newest" })
-    ).map((i) => i.id),
-  ).toEqual(["a", "b"]);
+  expect(await vault.items.where("deletedAt").above(0).primaryKeys()).toEqual(["a", "b"]);
   await restoreItem(vault, "b");
   expect((await vault.items.get("b"))?.deletedAt).toBeNull();
-  expect((await libraryCounts(vault)).smart).toMatchObject({ all: 1, trash: 1 });
+  expect(countItems(await vault.items.toArray()).smart).toMatchObject({ all: 1, trash: 1 });
 
   expect(await emptyTrash(vault)).toBe(1);
   expect(await vault.items.get("a")).toBeUndefined();
@@ -157,4 +159,63 @@ test("updateItem marks a manual type change as an override", async () => {
     typeOverriddenByUser: true,
     updatedAt: 6,
   });
+});
+
+test("the search index snapshot round-trips through IndexedDB", async () => {
+  const vault = freshVault();
+  const item: SavedItem = {
+    id: "a",
+    type: "link",
+    title: "Typography in interfaces",
+    categoryIds: [],
+    isPinned: false,
+    deletedAt: null,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  expect((await loadSearchIndex(vault)).size).toBe(0);
+
+  const index = await loadSearchIndex(vault);
+  index.sync([item]);
+  await saveSearchIndex(vault, index);
+
+  const restored = await loadSearchIndex(vault);
+  expect(restored.size).toBe(1);
+  expect([...restored.search("typography").keys()]).toEqual(["a"]);
+  expect(restored.sync([item])).toBe(false);
+});
+
+test("bulk actions: pin, category move, trash, restore and delete in one go", async () => {
+  const vault = freshVault();
+  const blob = await putBlobDeduped(vault, png([9]), { refs: 2 });
+  const base = {
+    type: "image" as const,
+    title: "x",
+    isPinned: false,
+    deletedAt: null,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  await vault.items.bulkAdd([
+    { ...base, id: "a", categoryIds: ["c1", "c2"], primaryMediaHash: blob.hash },
+    { ...base, id: "b", categoryIds: [], primaryMediaHash: blob.hash },
+    { ...base, id: "c", categoryIds: ["c3"], isPinned: true },
+  ]);
+  const get = async (id: string) => (await vault.items.get(id))!;
+
+  // Only items that actually change are counted (and get a new updatedAt).
+  expect(await setPinnedOnItems(vault, ["a", "b", "c", "missing"], true, 5)).toBe(2);
+  expect((await get("c")).updatedAt).toBe(1);
+
+  expect(await moveItemsToCategory(vault, ["a", "b", "c"], "c3", 6)).toBe(2);
+  expect((await vault.items.toArray()).map((i) => i.categoryIds)).toEqual([["c3"], ["c3"], ["c3"]]);
+
+  expect(await trashItems(vault, ["a", "b"], 7)).toBe(2);
+  expect(await trashItems(vault, ["a"], 8)).toBe(0);
+  expect(await restoreItems(vault, ["b", "c"], 9)).toBe(1);
+  expect(countItems(await vault.items.toArray()).smart).toMatchObject({ all: 2, trash: 1 });
+
+  expect(await hardDeleteItems(vault, ["a", "b", "missing"])).toBe(2);
+  expect(await vault.blobs.get(blob.hash)).toBeUndefined();
+  expect(await vault.items.count()).toBe(1);
 });

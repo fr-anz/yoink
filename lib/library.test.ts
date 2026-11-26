@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import {
+  countItems,
   defaultLayoutFor,
   emptyCounts,
   filterAndSort,
@@ -56,11 +57,34 @@ test("type chips narrow a category view; sort orders apply", () => {
   ]);
 });
 
+test("search scores keep only hits within the view, ordered by relevance", () => {
+  const rank = new Map([
+    ["c-link", 5],
+    ["b-image", 2],
+    ["a-post", 2],
+    ["trashed", 9],
+  ]);
+  const all = { kind: "smart", id: "all" } as const;
+  // Relevance beats the sort order; ties fall back to newest first. Trash stays out.
+  expect(
+    filterAndSort(items, { view: all, types: [], sort: "oldest" }, rank).map((i) => i.id),
+  ).toEqual(["c-link", "b-image", "a-post"]);
+  expect(
+    filterAndSort(
+      items,
+      { view: { kind: "category", id: "ui" }, types: ["image"], sort: "newest" },
+      rank,
+    ).map((i) => i.id),
+  ).toEqual(["b-image"]);
+  expect(filterAndSort(items, { view: all, types: [], sort: "newest" }, new Map())).toEqual([]);
+});
+
 test("tallyItem counts every view in one pass", () => {
   const counts = emptyCounts();
   for (const i of items) tallyItem(counts, i);
   expect(counts.smart).toMatchObject({ all: 3, inbox: 1, pinned: 1, image: 1, post: 1, trash: 1 });
   expect(counts.categories).toEqual({ ui: 2 });
+  expect(countItems(items)).toEqual(counts);
 });
 
 test("default layouts follow content type, categories use their own", () => {

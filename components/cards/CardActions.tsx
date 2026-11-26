@@ -7,14 +7,29 @@ import type { SavedItem, UserCategory } from "../../types/vault";
 import { copyImage } from "../actions";
 import { openInNewTab, openUrlFor } from "../itemMeta";
 
+export interface CardSelection {
+  /** At least one item is selected: plain clicks select instead of opening. */
+  active: boolean;
+  isSelected: (id: string) => boolean;
+  /** `range` is true for Shift+Click. */
+  onSelect: (item: SavedItem, range: boolean) => void;
+  /** Ids a drag starting on `item` carries (the whole selection if it is selected). */
+  dragIds: (item: SavedItem) => string[];
+}
+
 export interface CardContext {
   categories: readonly UserCategory[];
   onOpen: (item: SavedItem) => void;
   notify: (notice: Notice) => void;
+  /** Multi-select (Dashboard only). */
+  selection?: CardSelection;
 }
 
-/** MIME type used to drag saved items onto sidebar categories. */
+/** MIME type used to drag saved items onto sidebar categories; the data is newline-separated ids. */
 export const ITEM_DRAG_TYPE = "application/x-extdrop-item";
+
+export const readDraggedItemIds = (dt: DataTransfer): string[] =>
+  dt.getData(ITEM_DRAG_TYPE).split("\n").filter(Boolean);
 
 export function IconButton({
   label,
@@ -165,26 +180,42 @@ export function CardShell({
   children: ReactNode;
   actionsClassName?: string;
 }) {
+  const { selection } = ctx;
+  const selected = selection?.isSelected(item.id) ?? false;
+  const showCheckbox = selection?.active ?? false;
+
   return (
     <article
       tabIndex={0}
       aria-label={item.title}
+      aria-selected={selection ? selected : undefined}
       draggable={!item.deletedAt}
       onDragStart={(e) => {
-        e.dataTransfer.setData(ITEM_DRAG_TYPE, item.id);
+        const ids = selection?.dragIds(item) ?? [item.id];
+        e.dataTransfer.setData(ITEM_DRAG_TYPE, ids.join("\n"));
         e.dataTransfer.effectAllowed = "copyMove";
       }}
-      onClick={() => ctx.onOpen(item)}
+      onClick={(e) => {
+        if (selection && (selection.active || e.shiftKey || e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          selection.onSelect(item, e.shiftKey);
+        } else ctx.onOpen(item);
+      }}
       onKeyDown={(e) => {
         if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
-          ctx.onOpen(item);
+          if (selection?.active) selection.onSelect(item, e.shiftKey);
+          else ctx.onOpen(item);
         }
       }}
-      className={`group relative cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${className}`}
+      className={`group relative cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+        selected
+          ? "ring-2 ring-blue-500 ring-offset-2 ring-offset-white dark:ring-offset-neutral-950"
+          : ""
+      } ${className}`}
     >
       {children}
-      {!item.deletedAt && (
+      {!item.deletedAt && !showCheckbox && (
         <div
           className={`${actionsClassName} z-10 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100`}
         >
@@ -195,8 +226,34 @@ export function CardShell({
         <Pin
           size={12}
           aria-label="Pinned"
-          className="absolute top-2 left-2 z-10 rotate-45 text-blue-600 drop-shadow dark:text-blue-400"
+          className={`absolute top-2 left-2 z-10 rotate-45 text-blue-600 drop-shadow dark:text-blue-400 ${
+            selection ? "group-hover:opacity-0" : ""
+          } ${showCheckbox ? "opacity-0" : ""}`}
         />
+      )}
+      {selection && (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={selected}
+          aria-label={`Select ${item.title}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            selection.onSelect(item, e.shiftKey);
+          }}
+          className={`absolute z-20 flex size-5 items-center justify-center rounded-md border shadow-sm transition-opacity ${
+            // Rows center their controls vertically; cards use the top-left corner.
+            actionsClassName.includes("top-1/2")
+              ? "top-1/2 left-3 -translate-y-1/2"
+              : "top-2 left-2"
+          } ${
+            selected
+              ? "border-blue-600 bg-blue-600 text-white"
+              : "border-neutral-300 bg-white/90 text-transparent dark:border-neutral-600 dark:bg-neutral-900/90"
+          } ${showCheckbox ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}
+        >
+          <Check size={12} strokeWidth={3} />
+        </button>
       )}
     </article>
   );

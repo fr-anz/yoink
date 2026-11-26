@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/* `dark` class on <html>, set from the theme setting (System / Light / Dark) by useSettings. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 html,
 body,

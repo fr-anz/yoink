@@ -1,6 +1,7 @@
 import { LayoutGrid, LayoutList, Pencil, Rows3, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { SearchInput } from "../../components/SearchInput";
 import { TYPE_LABELS } from "../../lib/labels";
 import { SORT_ORDERS, type LibraryView, type SortOrder } from "../../lib/library";
 import { ITEM_TYPES, type CategoryLayout, type ItemType } from "../../types/vault";
@@ -18,9 +19,15 @@ const LAYOUTS: Array<{ id: CategoryLayout; label: string; Icon: typeof LayoutGri
 ];
 
 interface Props {
+  /** Built-in types hidden from navigation also get no type chip. */
+  hiddenTypes: readonly ItemType[];
   view: LibraryView;
   title: ReactNode;
   count: number | undefined;
+  search: string;
+  onSearch: (search: string) => void;
+  /** Results are ranked by relevance, so the sort order does not apply. */
+  searching: boolean;
   types: readonly ItemType[];
   onTypes: (types: ItemType[]) => void;
   sort: SortOrder;
@@ -32,9 +39,13 @@ interface Props {
 }
 
 export function TopBar({
+  hiddenTypes,
   view,
   title,
   count,
+  search,
+  onSearch,
+  searching,
   types,
   onTypes,
   sort,
@@ -68,6 +79,7 @@ export function TopBar({
           </button>
         )}
         <div className="ml-auto flex items-center gap-2">
+          <SearchInput value={search} onChange={onSearch} className="w-64" />
           {onEmptyTrash && count ? (
             <button
               type="button"
@@ -83,13 +95,18 @@ export function TopBar({
               {confirmEmpty ? "Click again to empty" : "Empty Trash"}
             </button>
           ) : null}
-          <label className="flex items-center gap-1.5 text-xs text-neutral-500">
+          <label
+            className="flex items-center gap-1.5 text-xs text-neutral-500"
+            title={searching ? "Search results are sorted by relevance" : undefined}
+          >
             Sort
             <select
-              value={sort}
+              value={searching ? "relevance" : sort}
+              disabled={searching}
               onChange={(e) => onSort(e.target.value as SortOrder)}
-              className="rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs text-neutral-800 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200"
+              className="rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs text-neutral-800 disabled:opacity-60 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200"
             >
+              {searching && <option value="relevance">Relevance</option>}
               {SORT_ORDERS.map((s) => (
                 <option key={s} value={s}>
                   {SORT_LABELS[s]}
@@ -124,7 +141,7 @@ export function TopBar({
       </div>
       {showChips && (
         <div role="group" aria-label="Filter by type" className="flex flex-wrap gap-1.5">
-          {ITEM_TYPES.map((t) => {
+          {ITEM_TYPES.filter((t) => !hiddenTypes.includes(t) || types.includes(t)).map((t) => {
             const on = types.includes(t);
             return (
               <button

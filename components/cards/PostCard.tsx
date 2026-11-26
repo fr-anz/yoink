@@ -7,7 +7,15 @@ function Attachment({ hash }: { hash: string }) {
   const src = useBlobUrl(hash);
   return (
     <div className="aspect-square overflow-hidden rounded-lg bg-neutral-100 dark:bg-neutral-800">
-      {src && <img src={src} alt="" draggable={false} className="h-full w-full object-cover" />}
+      {src && (
+        <img
+          decoding="async"
+          src={src}
+          alt=""
+          draggable={false}
+          className="h-full w-full object-cover"
+        />
+      )}
     </div>
   );
 }
@@ -17,7 +25,7 @@ export function Avatar({ hash, name }: { hash?: string; name?: string }) {
   return (
     <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-neutral-200 text-xs font-semibold text-neutral-600 uppercase dark:bg-neutral-800 dark:text-neutral-300">
       {src ? (
-        <img src={src} alt="" className="h-full w-full object-cover" />
+        <img decoding="async" src={src} alt="" className="h-full w-full object-cover" />
       ) : (
         name?.replace(/^[@ur/]+/, "")[0]
       )}
@@ -74,7 +82,13 @@ export function PostCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
         </div>
       )}
       {cover && (
-        <img src={cover} alt="" draggable={false} className="w-full rounded-lg object-cover" />
+        <img
+          decoding="async"
+          src={cover}
+          alt=""
+          draggable={false}
+          className="w-full rounded-lg object-cover"
+        />
       )}
       <footer className="truncate text-xs text-neutral-500">
         {meta?.publishedAt ? new Date(meta.publishedAt).toLocaleDateString() : item.domain}

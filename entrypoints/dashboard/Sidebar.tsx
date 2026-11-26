@@ -5,18 +5,19 @@ import {
   Pencil,
   Pin,
   Plus,
+  Settings,
   Trash2,
   type LucideIcon,
 } from "lucide-react";
 import { useState, type DragEvent, type ReactNode } from "react";
 
-import { ITEM_DRAG_TYPE } from "../../components/cards/CardActions";
+import { readDraggedItemIds } from "../../components/cards/CardActions";
 import { TYPE_ICONS } from "../../components/itemMeta";
 import { syncDockCategories } from "../../lib/categories";
 import { db, reorderCategories, setCategoryOnItems } from "../../lib/db";
 import { TYPE_LABELS, type Notice } from "../../lib/labels";
 import type { LibraryCounts, LibraryView, SmartView } from "../../lib/library";
-import { ITEM_TYPES, type UserCategory } from "../../types/vault";
+import { ITEM_TYPES, type ItemType, type UserCategory } from "../../types/vault";
 
 const CATEGORY_DRAG_TYPE = "application/x-extdrop-category";
 
@@ -69,10 +70,15 @@ function NavRow({
 }
 
 interface Props {
-  view: LibraryView;
+  /** `null` while another page (Settings) is open. */
+  view: LibraryView | null;
   onView: (view: LibraryView) => void;
   counts: LibraryCounts;
   categories: readonly UserCategory[];
+  /** Built-in types the user hid from navigation (Settings → Sidebar). */
+  hiddenTypes: readonly ItemType[];
+  settingsOpen: boolean;
+  onSettings: () => void;
   onNewCategory: () => void;
   onEditCategory: (category: UserCategory) => void;
   /** Web content or OS files dropped onto a category. */
@@ -85,6 +91,9 @@ export function Sidebar({
   onView,
   counts,
   categories,
+  hiddenTypes,
+  settingsOpen,
+  onSettings,
   onNewCategory,
   onEditCategory,
   onCaptureInto,
@@ -92,7 +101,7 @@ export function Sidebar({
 }: Props) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<{ id: string; mode: "before" | "after" | "into" } | null>(null);
-  const isActive = (kind: LibraryView["kind"], id: string) => view.kind === kind && view.id === id;
+  const isActive = (kind: LibraryView["kind"], id: string) => view?.kind === kind && view.id === id;
 
   const onDragOver = (e: DragEvent<HTMLLIElement>, id: string) => {
     e.preventDefault();
@@ -111,12 +120,16 @@ export function Sidebar({
     const mode = over?.mode;
     setOver(null);
     setDragId(null);
-    const itemId = e.dataTransfer.getData(ITEM_DRAG_TYPE);
+    const itemIds = readDraggedItemIds(e.dataTransfer);
     const movedId = e.dataTransfer.getData(CATEGORY_DRAG_TYPE);
-    if (itemId) {
-      const added = await setCategoryOnItems(db, [itemId], target.id);
+    if (itemIds.length) {
+      const added = await setCategoryOnItems(db, itemIds, target.id);
       notify({
-        text: added ? `Added to ${target.name}` : `Already in ${target.name}`,
+        text: !added
+          ? `Already in ${target.name}`
+          : itemIds.length === 1
+            ? `Added to ${target.name}`
+            : `Added ${added} item${added === 1 ? "" : "s"} to ${target.name}`,
         tone: added ? "ok" : "info",
       });
     } else if (movedId) {
@@ -142,16 +155,18 @@ export function Sidebar({
         <h2 className="px-2 pb-1 text-[11px] font-semibold tracking-wider text-neutral-500 uppercase">
           Smart Views
         </h2>
-        {SMART.map(({ id, label, Icon }) => (
-          <NavRow
-            key={id}
-            active={isActive("smart", id)}
-            onClick={() => onView({ kind: "smart", id })}
-            icon={<Icon size={15} />}
-            label={label}
-            count={counts.smart[id]}
-          />
-        ))}
+        {SMART.filter(({ id }) => !(hiddenTypes as readonly string[]).includes(id)).map(
+          ({ id, label, Icon }) => (
+            <NavRow
+              key={id}
+              active={isActive("smart", id)}
+              onClick={() => onView({ kind: "smart", id })}
+              icon={<Icon size={15} />}
+              label={label}
+              count={counts.smart[id]}
+            />
+          ),
+        )}
         <NavRow
           active={isActive("smart", "trash")}
           onClick={() => onView({ kind: "smart", id: "trash" })}
@@ -248,6 +263,15 @@ export function Sidebar({
           <Plus size={15} /> New Category
         </button>
       </section>
+
+      <div className="mt-auto">
+        <NavRow
+          active={settingsOpen}
+          onClick={onSettings}
+          icon={<Settings size={15} />}
+          label="Settings"
+        />
+      </div>
     </nav>
   );
 }

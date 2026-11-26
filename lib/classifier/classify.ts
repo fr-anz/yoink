@@ -27,6 +27,8 @@ export type Classification = Pick<
     avatar?: string;
     /** Preview image (e.g. a YouTube thumbnail); only its WebP thumbnail is kept. */
     preview?: string;
+    /** Tried when `preview` is missing or fails, e.g. the dragged thumbnail itself. */
+    previewFallback?: string;
   };
 };
 
@@ -74,7 +76,9 @@ function fileNameFromUrl(url: URL | undefined): string {
  * 4. video platform URL → `video`
  * 5. any other web URL → `link`
  *
- * A linked image (`<a href><img></a>`) stays an `image` and keeps the `href` as `url`.
+ * A linked image (`<a href><img></a>`) stays an `image` and keeps the `href` as
+ * `url`, except when it links to a video: a video thumbnail saves the video,
+ * and the dragged image becomes its preview.
  * Returns `undefined` when the payload holds nothing saveable.
  */
 export function classify(payload: CapturePayload): Classification | undefined {
@@ -89,7 +93,8 @@ export function classify(payload: CapturePayload): Classification | undefined {
 
   const directImage = !payload.imageUrl && link && looksLikeImageUrl(link) ? link.href : undefined;
   const imageSource = payload.imageDataUrl ?? payload.imageUrl ?? directImage;
-  if (imageSource) {
+  const videoThumbnail = Boolean(imageSource && link && !directImage && matchVideoPlatform(link));
+  if (imageSource && !videoThumbnail) {
     const imageUrl = parseHttpUrl(payload.imageUrl ?? directImage, payload.pageUrl);
     const target = directImage ? undefined : link;
     const url = target?.href ?? imageUrl?.href;
@@ -158,6 +163,7 @@ export function classify(payload: CapturePayload): Classification | undefined {
   const url = canonicalizeUrl(target.href);
   const isPage = !link || (page !== undefined && canonicalizeUrl(page.href) === url);
   const linkText = clean(payload.linkText);
+  const imageAlt = clean(payload.imageAlt);
   const videoPlatform = matchVideoPlatform(target);
   const video = videoPlatform
     ? { ...videoInfoFromUrl(target.href), ...payload.video, platform: videoPlatform }
@@ -166,6 +172,7 @@ export function classify(payload: CapturePayload): Classification | undefined {
     truncate(
       clean(video?.title) ||
         (linkText && linkText !== link?.href ? linkText : "") ||
+        imageAlt ||
         (isPage ? (pageTitle ?? "") : "") ||
         text,
     ) || fallbackTitle(target);
@@ -182,11 +189,14 @@ export function classify(payload: CapturePayload): Classification | undefined {
 
   if (video) {
     const { channelName, timestampSeconds, thumbnailUrl } = video;
+    // A dragged thumbnail backs up the canonical one (hover frames can be animated or blank).
+    const dragged = payload.imageDataUrl ?? parseHttpUrl(payload.imageUrl, payload.pageUrl)?.href;
     return {
       ...common,
       type: "video",
       videoMeta: { platform: video.platform, channelName, timestampSeconds },
-      remoteMedia: thumbnailUrl ? { preview: thumbnailUrl } : undefined,
+      remoteMedia:
+        thumbnailUrl || dragged ? { preview: thumbnailUrl, previewFallback: dragged } : undefined,
     };
   }
 

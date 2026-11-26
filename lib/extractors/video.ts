@@ -46,6 +46,27 @@ export function videoInfoFromUrl(input: string | undefined): ExtractedVideo | un
   };
 }
 
+/**
+ * URL to save when a `<video>` itself is dragged (YouTube's hover previews and
+ * players are not natively draggable): the video link around it (hover
+ * previews), else the page when it is a video page, at the current playback
+ * time on YouTube. `undefined` for videos on other sites.
+ */
+export function videoDragUrl(
+  video: Element,
+  doc: Document = video.ownerDocument,
+): string | undefined {
+  const href = video.closest("a[href]")?.getAttribute("href");
+  const link = parseHttpUrl(href ?? undefined, doc.location.href);
+  if (link && matchVideoPlatform(link)) return link.href;
+  const page = parseHttpUrl(doc.location.href);
+  const platform = page && matchVideoPlatform(page);
+  if (!page || !platform) return undefined;
+  const seconds = Math.floor((video as Partial<HTMLVideoElement>).currentTime ?? 0);
+  if (platform === "youtube" && seconds >= 1) page.searchParams.set("t", String(seconds));
+  return page.href;
+}
+
 const YT_RENDERERS =
   "ytd-rich-item-renderer, ytd-video-renderer, ytd-compact-video-renderer, ytd-grid-video-renderer, ytd-playlist-video-renderer, yt-lockup-view-model";
 
@@ -63,7 +84,12 @@ export function extractVideo(
   if (!info) return undefined;
   if (info.platform !== "youtube") return info;
   try {
-    const renderer = el.closest(YT_RENDERERS);
+    // Hover previews are rendered outside the feed card: find the card by its video id.
+    const id = youtubeId(new URL(url));
+    const renderer =
+      el.closest(YT_RENDERERS) ??
+      (id ? doc.querySelector(`a#thumbnail[href*="${id}"]`)?.closest(YT_RENDERERS) : null) ??
+      null;
     const scope: ParentNode = renderer ?? doc;
     const channelName = lineText(
       renderer
