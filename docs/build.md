@@ -92,7 +92,7 @@ flowchart LR
 
 #### 1.4 Deterministic Auto-Classifier (v1)
 - [x] Implement `lib/classifier/classify.ts` ordered waterfall (`image` → `quote` → `post` → `video` → `link`).
-- [x] Handle `<a href><img/></a>` linked-image payloads by preserving **both** highest-res `srcset`/`currentSrc` image and destination `href`.
+- [x] Handle `<a href><img/></a>` linked-image payloads by preserving **both** highest-res `srcset`/`currentSrc` image and destination `href`. Exception: a thumbnail linking to a video platform URL saves a `video` (the video is what the user means). The canonical thumbnail (e.g. YouTube `hqdefault.jpg`) is its preview, with the dragged image as fallback, so neither the visual nor the destination is lost.
 - [x] Implement URL canonicalization (strip tracking params like `utm_*`, normalize trailing slashes) for accurate duplicate detection.
 - [x] Add unit tests covering all 5 types + linked-image edge cases + duplicate detection.
 

@@ -137,6 +137,50 @@ describe("linked images (<a href><img></a>)", () => {
     });
   });
 
+  test("a thumbnail linking to a video saves the video, with the canonical thumbnail as preview", () => {
+    const c = classify(
+      drag({
+        ...page,
+        imageUrl: "https://i.ytimg.com/an_webp/dQw4w9WgXcQ/mqdefault_6s.webp",
+        imageDataUrl: "data:image/webp;base64,AAAA",
+        imageAlt: "",
+        linkUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&pp=ygUCaGk%3D",
+        video: { platform: "youtube", title: "hi", channelName: "bill wurtz" },
+      }),
+    );
+    expect(c).toMatchObject({
+      type: "video",
+      title: "hi",
+      domain: "youtube.com",
+      videoMeta: { platform: "youtube", channelName: "bill wurtz" },
+      remoteMedia: {
+        preview: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+        // The dragged frame is only a fallback: on hover YouTube swaps in an animated preview.
+        previewFallback: "data:image/webp;base64,AAAA",
+      },
+    });
+    expect(c?.url).toStartWith("https://www.youtube.com/watch?");
+    expect(c?.imageSource).toBeUndefined();
+  });
+
+  test("video thumbnails without DOM details use the image alt, then the dragged image as preview", () => {
+    const c = classify(
+      drag({
+        ...page,
+        imageUrl: "https://i.vimeocdn.com/video/1.jpg",
+        imageAlt: "Launch film",
+        linkUrl: "https://vimeo.com/76979871",
+      }),
+    );
+    expect(c).toMatchObject({
+      type: "video",
+      title: "Launch film",
+      url: "https://vimeo.com/76979871",
+      remoteMedia: { previewFallback: "https://i.vimeocdn.com/video/1.jpg" },
+    });
+    expect(c?.remoteMedia?.preview).toBeUndefined();
+  });
+
   test("relative image src resolves against the page", () => {
     const c = classify(drag({ ...page, imageUrl: "/img/a.webp", linkUrl: "/post/1" }));
     expect(c).toMatchObject({

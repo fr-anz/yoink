@@ -173,6 +173,37 @@ test("posts download attachments and avatar locally; failed media is skipped", a
   expect(await vault.blobs.count()).toBe(0);
 });
 
+test("a dragged video thumbnail saves a video; the dragged image backs up a missing canonical thumbnail", async () => {
+  const { vault, deps, loads } = setup({ "https://i.ytimg.com/an_webp/x/frame.webp": pngBlob(7) });
+  const result = await captureItem(
+    imageDrag("https://i.ytimg.com/an_webp/x/frame.webp", {
+      pageUrl: "https://www.youtube.com/results?search_query=hi",
+      linkUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      video: { platform: "youtube", title: "hi" },
+    }),
+    deps,
+  );
+  if (result.status !== "saved") throw new Error(JSON.stringify(result));
+  expect(result.item).toMatchObject({ type: "video", title: "hi" });
+  expect(result.item.primaryMediaHash).toBeUndefined();
+  expect(result.item.thumbnailHash).toBeDefined();
+  // hqdefault.jpg 404s in this setup, so the dragged frame is used instead.
+  expect(loads.map(([src]) => src)).toEqual([
+    "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+    "https://i.ytimg.com/an_webp/x/frame.webp",
+  ]);
+  expect(await vault.blobs.count()).toBe(1);
+
+  // Dragging the same video again (here from search, with `pp`) is a URL duplicate, not a second image.
+  const again = await captureItem(
+    imageDrag("https://i.ytimg.com/an_webp/x/frame.webp", {
+      linkUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&pp=ygUCaGk%3D",
+    }),
+    deps,
+  );
+  expect(again.status).toBe("duplicate");
+});
+
 test("auto-filter rules file new captures and report the category names", async () => {
   const { vault, deps } = setup();
   await vault.categories.add({

@@ -18,7 +18,13 @@ describe("canonicalizeUrl", () => {
       "https://www.youtube.com/watch?v=abc&t=90&si=share",
       "https://www.youtube.com/watch?t=90&v=abc",
     ],
+    // YouTube search/home links add `pp` (search context), `feature` and `ab_channel`.
+    [
+      "https://www.youtube.com/watch?v=abc&pp=ygUCaGk%3D&feature=youtu.be&ab_channel=X",
+      "https://www.youtube.com/watch?v=abc",
+    ],
     ["https://news.site/story?t=keep", "https://news.site/story?t=keep"],
+    ["https://news.site/story?pp=keep", "https://news.site/story?pp=keep"],
   ])("%s → %s", (input, expected) => {
     expect(canonicalizeUrl(input)).toBe(expected);
   });

@@ -72,9 +72,12 @@ async function loadRemoteMedia(
   { loadImage, makeThumbnail }: CaptureDeps,
 ): Promise<PendingBlob[]> {
   const pending: PendingBlob[] = [];
+  const loadPreview = async () =>
+    (await tryLoad(media.preview, referer, loadImage)) ??
+    tryLoad(media.previewFallback, referer, loadImage);
   const [avatar, preview, ...attachments] = await Promise.all([
     tryLoad(media.avatar, referer, loadImage),
-    tryLoad(media.preview, referer, loadImage),
+    loadPreview(),
     ...(media.attachments ?? [])
       .slice(0, MAX_ATTACHMENTS)
       .map((url) => tryLoad(url, referer, loadImage)),

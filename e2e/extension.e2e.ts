@@ -252,7 +252,8 @@ describe("floating dock capture", () => {
   test("Undo removes a fresh capture", async () => {
     const before = (await vault()).items.length;
     await dragToDock(page.locator("#video"));
-    await toast("Saved to Images");
+    // A thumbnail linking to a video saves the video (the thumbnail becomes its preview).
+    await toast("Saved to Videos");
     expect((await vault()).items).toHaveLength(before + 1);
     await page.locator("extdrop-dock .toast__action").click();
     await toast("Removed");
@@ -354,9 +355,9 @@ describe("side panel", () => {
         new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }),
       );
     });
-    await panel.getByText("Saved to Images").waitFor();
+    await panel.getByText("Saved to Videos").waitFor();
     expect(byTitle((await vault()).items, "Video thumb")[0]).toMatchObject({
-      type: "image",
+      type: "video",
       url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
       sourcePageUrl: site.pageUrl,
     });
@@ -380,12 +381,12 @@ describe("side panel", () => {
       await panel.waitForFunction(
         () => {
           const all = Array.from(document.querySelectorAll<HTMLImageElement>("main img"));
-          return all.length >= 5 && all.every((img) => img.complete && img.naturalWidth > 0);
+          return all.length >= 4 && all.every((img) => img.complete && img.naturalWidth > 0);
         },
         undefined,
         { timeout: 10_000 },
       );
-      expect(await imgs.count()).toBeGreaterThanOrEqual(5);
+      expect(await imgs.count()).toBeGreaterThanOrEqual(4);
       await panel.screenshot({ path: `${ARTIFACTS}/sidepanel-images-offline.png` });
     } finally {
       await ctx.setOffline(false);
