@@ -15,7 +15,7 @@
 | **Search** | **MiniSearch** | Fast local prefix/fuzzy full-text search persisted in IndexedDB |
 | **Virtualization** | **@tanstack/react-virtual** | 60fps scrolling for large image masonry & card lists |
 | **Security & Backup** | **DOMPurify** + **fflate** | XSS-safe rendering + fast streaming ZIP export/import |
-| **Testing** | **Vitest** | Unit tests for classifier, rule engine, deduplication, and ZIP round-trips |
+| **Testing** | **`bun test`** | Unit tests for classifier, rule engine, deduplication, and ZIP round-trips |
 
 ### Target Project Structure
 ```text
@@ -71,7 +71,7 @@ flowchart LR
 #### 1.1 Project Scaffold & MV3 Configuration
 - [ ] Initialize WXT + React + TypeScript + Tailwind CSS v4 project in `/home/franz/Projects/PROJ-01`.
 - [ ] Configure `wxt.config.ts` permissions: `storage`, `unlimitedStorage`, `sidePanel`, `contextMenus`, `declarativeNetRequestWithHostAccess`, and host permissions (`<all_urls>` or optional opt-in).
-- [ ] Configure Vitest (`vitest.config.ts`) for pure TypeScript unit tests under `lib/`.
+- [ ] Configure `bun test` (`bunfig.toml`, test preload if needed) for pure TypeScript unit tests under `lib/`.
 
 #### 1.2 Core Types, Dexie Database & Settings Store
 - [ ] Define core interfaces in `types/vault.ts` (`SavedItem`, `MediaBlob`, `UserCategory`, `AutoFilterRuleGroup`, `AppSettings`, `CapturePayload`).
@@ -174,7 +174,7 @@ flowchart LR
 - [ ] Implement pure rule evaluator supporting `Match ALL` / `Match ANY` across `type`, `domain`, `url`, `title`, `text`, `platform` with operators `equals`, `contains`, `startsWith`, and safe `regex` (guarded against invalid patterns).
 - [ ] Hook rule evaluation into `background.ts` capture pipeline so newly dropped items auto-assign to matching custom categories.
 - [ ] Build Rule Builder UI inside `CategoryModal.tsx` with live preview count (`Matches 14 existing items`) and 1-click **"Apply to existing items"** action.
-- [ ] Write Vitest unit tests covering rule combinations, invalid regex handling, and retroactive matching.
+- [ ] Write `bun test` unit tests covering rule combinations, invalid regex handling, and retroactive matching.
 
 ### Sprint 2 Verification (Definition of Done)
 - Dragging/right-clicking a post on X, Reddit, Bluesky, or HN saves author, text, permalink, and local images cleanly without "Blocked" or cookie-banner artifacts.
@@ -211,7 +211,7 @@ flowchart LR
   - Validate `vault.json` version and structure cleanly before mutating DB.
   - Deduplicate blobs by SHA-256 hash and merge items/categories safely (skip exact duplicates, preserve existing data).
   - Rebuild MiniSearch index automatically after import.
-- [ ] Write Vitest round-trip test verifying export → wipe DB → import restores 100% of items, categories, rules, and binary blobs accurately.
+- [ ] Write `bun test` round-trip test verifying export → wipe DB → import restores 100% of items, categories, rules, and binary blobs accurately.
 
 #### 3.4 Extension Settings & Controls
 - [ ] Build Settings view inside Dashboard (and quick gear icon link from Side Panel):
@@ -237,7 +237,7 @@ flowchart LR
 
 ## 5. Quality & Test Coverage Matrix
 
-| Area | Automated (Vitest) | Manual Browser QA |
+| Area | Automated (`bun test`) | Manual Browser QA |
 | :--- | :--- | :--- |
 | **Classification & Rules** | All 5 types, linked-image payloads, URL canonicalization, `ALL`/`ANY` rules, invalid regex safety | Real drags on X, Reddit, Bluesky, Instagram, YouTube, GitHub, Wikipedia, news sites |
 | **Storage & Blobs** | SHA-256 deduplication, `refCount` increment/decrement, orphan GC on permanent delete | Offline mode test, hotlink-protected CDN image test, 1,000-image scroll memory check |

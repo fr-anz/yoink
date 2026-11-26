@@ -1,0 +1,20 @@
+# Pre-commit runs the exact same gate as CI (`bun check`).
+# Safe auto-fixes are applied to staged files first and re-staged, so trivial
+# formatting/lint issues never block a commit or cost an agent a retry.
+output:
+  - failure
+  - summary
+
+pre-commit:
+  piped: true
+  jobs:
+    - name: autofix-format
+      glob: "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,json,jsonc,css,md,yml,yaml,html}"
+      run: bunx oxfmt --no-error-on-unmatched-pattern {staged_files}
+      stage_fixed: true
+    - name: autofix-lint
+      glob: "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+      run: bunx oxlint --fix {staged_files}
+      stage_fixed: true
+    - name: check
+      run: bun check
