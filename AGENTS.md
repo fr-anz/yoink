@@ -7,6 +7,21 @@ Local-first MV3 browser extension (WXT + React + TS). Product and build plan: `d
 - Package manager / runtime: **Bun** (version pinned in `package.json#packageManager`). Use `bun install`, `bun run <script>`, `bunx`.
 - Install pinned, exact dependency versions (`bun add -d --exact pkg@x.y.z`), at least 7 days old.
 
+## Build & run
+
+- `bun install` also runs `wxt prepare`, which generates `.wxt/` (the root `tsconfig.json` extends `.wxt/tsconfig.json`). Rerun `bunx wxt prepare` after adding/removing entrypoints so typed `runtime.getURL` paths stay current.
+- `bun run dev` / `bun run dev:firefox`: WXT dev mode with HMR. `bun run build` / `bun run build:firefox`: production builds in `.output/`. `bun run zip`: store package.
+- WXT auto-imports are off (`imports: false`): import `browser`, `defineBackground`, `createShadowRootUi`, etc. explicitly from `wxt/...`.
+
+## Code layout & conventions
+
+- `entrypoints/`: `background.ts` (capture pipeline, context menus, message router), `content/` (Shadow DOM floating dock), `sidepanel/`, `dashboard/`.
+- `lib/`: framework-free logic, each module with a `*.test.ts`. Keep pure logic (classifier, rules, canonicalization) free of `browser.*` calls; inject side effects (see `CaptureDeps` in `lib/capture.ts`).
+- All Dexie queries live in `lib/db.ts`. Blobs are content-addressed by SHA-256 with `refCount`; every `putBlobDeduped` must be balanced by a `releaseBlobRef`.
+- Messages between contexts are typed in `lib/messages.ts` (`MessageMap`). Payloads must stay JSON-serializable (images cross as `data:` URLs).
+- The floating dock uses plain CSS (`entrypoints/content/dock.css`), not Tailwind: it ships on every page, and Tailwind v4 `@property` utilities do not work inside a shadow root. Extension pages use Tailwind via `assets/tailwind.css`.
+- Test env (`bunfig.toml` → `tests/setup.ts`): `fake-indexeddb` plus WXT's `fakeBrowser` installed as `globalThis.chrome`/`browser`. Call `fakeBrowser.reset()` in `beforeEach` when a test touches extension storage.
+
 ## Quality gate (CI == pre-commit)
 
 `bun check` is the single gate. It runs `scripts/check.ts`, which runs these in parallel and reports **every** failure with a fix command:
