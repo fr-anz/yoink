@@ -193,10 +193,10 @@ flowchart LR
 ### Tasks
 
 #### 3.1 Instant Offline Full-Text Search (`lib/search/index.ts`)
-- [ ] Integrate **MiniSearch** indexing `title` (boost 3), `userNotes` (boost 2), `postMeta.bodyText` (boost 1.5), `quoteMeta.text` (boost 1.5), `imageMeta.altText`, `domain` (boost 1.5), and `url`.
-- [ ] Enable prefix search + fuzzy matching (`fuzzy: 0.2`) and serialize the index snapshot in IndexedDB for near-instant startup.
-- [ ] Wire incremental `add` / `replace` / `discard` updates on every item create, edit, restore, or delete.
-- [ ] Connect instant search input in both **Side Panel** and **Full-Tab Dashboard**, composing seamlessly with active Type and Category filters + empty-state hints.
+- [x] Integrate **MiniSearch** indexing `title` (boost 3), `userNotes` (boost 2), `postMeta.bodyText` (boost 1.5), `quoteMeta.text` (boost 1.5), `imageMeta.altText`, `domain` (boost 1.5), and `url`. Also indexes post author name/handle and video channel (boost 1).
+- [x] Enable prefix search + fuzzy matching (`fuzzy: 0.2`) and serialize the index snapshot in IndexedDB for near-instant startup (`meta` table, schema v2; snapshot carries a schema version and is rebuilt when it changes).
+- [x] Wire incremental `add` / `replace` / `discard` updates on every item create, edit, restore, or delete. Each page diffs the live vault against the index by `id` + `updatedAt` (`SearchIndex.sync`), so changes from any context (background captures, enrichment, other tabs) are picked up.
+- [x] Connect instant search input in both **Side Panel** and **Full-Tab Dashboard**, composing seamlessly with active Type and Category filters + empty-state hints. Results rank by relevance while a query is active; `/` focuses the search box, `Escape` clears it.
 
 #### 3.2 Bulk Actions & Trash Management
 - [ ] Add multi-select mode in Dashboard (checkbox on hover + `Shift+Click` range select + floating bottom action bar).

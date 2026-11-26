@@ -4,15 +4,16 @@ import {
   emptyTrash,
   findActiveBy,
   hardDeleteItem,
-  libraryCounts,
+  loadSearchIndex,
   moveToTrash,
   putBlobDeduped,
-  queryLibrary,
   releaseBlobRef,
   restoreItem,
+  saveSearchIndex,
   updateItem,
   VaultDB,
 } from "./db";
+import { countItems } from "./library";
 import { sha256Hex } from "./media/hash";
 import type { SavedItem } from "../types/vault";
 
@@ -122,14 +123,10 @@ test("Trash: move, restore, and empty releases only orphaned blobs", async () =>
 
   await moveToTrash(vault, "a", 50);
   await moveToTrash(vault, "b", 60);
-  expect(
-    (
-      await queryLibrary(vault, { view: { kind: "smart", id: "trash" }, types: [], sort: "newest" })
-    ).map((i) => i.id),
-  ).toEqual(["a", "b"]);
+  expect(await vault.items.where("deletedAt").above(0).primaryKeys()).toEqual(["a", "b"]);
   await restoreItem(vault, "b");
   expect((await vault.items.get("b"))?.deletedAt).toBeNull();
-  expect((await libraryCounts(vault)).smart).toMatchObject({ all: 1, trash: 1 });
+  expect(countItems(await vault.items.toArray()).smart).toMatchObject({ all: 1, trash: 1 });
 
   expect(await emptyTrash(vault)).toBe(1);
   expect(await vault.items.get("a")).toBeUndefined();
@@ -157,4 +154,28 @@ test("updateItem marks a manual type change as an override", async () => {
     typeOverriddenByUser: true,
     updatedAt: 6,
   });
+});
+
+test("the search index snapshot round-trips through IndexedDB", async () => {
+  const vault = freshVault();
+  const item: SavedItem = {
+    id: "a",
+    type: "link",
+    title: "Typography in interfaces",
+    categoryIds: [],
+    isPinned: false,
+    deletedAt: null,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  expect((await loadSearchIndex(vault)).size).toBe(0);
+
+  const index = await loadSearchIndex(vault);
+  index.sync([item]);
+  await saveSearchIndex(vault, index);
+
+  const restored = await loadSearchIndex(vault);
+  expect(restored.size).toBe(1);
+  expect([...restored.search("typography").keys()]).toEqual(["a"]);
+  expect(restored.sync([item])).toBe(false);
 });

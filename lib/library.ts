@@ -44,8 +44,23 @@ export function compareItems(sort: SortOrder): (a: SavedItem, b: SavedItem) => n
   return (a, b) => b.createdAt - a.createdAt;
 }
 
-export function filterAndSort(items: readonly SavedItem[], query: LibraryQuery): SavedItem[] {
-  return items.filter((item) => matchesQuery(item, query)).toSorted(compareItems(query.sort));
+/**
+ * Items for a view. With search scores (`rank`), only hits are kept and they
+ * are ordered by relevance, newest first on ties, instead of by `query.sort`.
+ */
+export function filterAndSort(
+  items: readonly SavedItem[],
+  query: LibraryQuery,
+  rank?: ReadonlyMap<string, number>,
+): SavedItem[] {
+  const newest = compareItems("newest");
+  return items
+    .filter((item) => (!rank || rank.has(item.id)) && matchesQuery(item, query))
+    .toSorted(
+      rank
+        ? (a, b) => (rank.get(b.id) ?? 0) - (rank.get(a.id) ?? 0) || newest(a, b)
+        : compareItems(query.sort),
+    );
 }
 
 export interface LibraryCounts {
@@ -72,6 +87,13 @@ export function tallyItem(counts: LibraryCounts, item: SavedItem): void {
   if (item.isPinned) counts.smart.pinned++;
   if (item.categoryIds.length === 0) counts.smart.inbox++;
   for (const id of item.categoryIds) counts.categories[id] = (counts.categories[id] ?? 0) + 1;
+}
+
+/** Sidebar counts for every smart view and category. */
+export function countItems(items: readonly SavedItem[]): LibraryCounts {
+  const counts = emptyCounts();
+  for (const item of items) tallyItem(counts, item);
+  return counts;
 }
 
 /**

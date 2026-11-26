@@ -283,6 +283,23 @@ describe("side panel", () => {
     await panel.screenshot({ path: `${ARTIFACTS}/sidepanel.png` });
   });
 
+  test("search tolerates typos and composes with the type pills", async () => {
+    const search = panel.getByRole("searchbox", { name: "Search library" });
+    await search.fill("githb");
+    await panel.getByText("jack's first tweet").waitFor({ state: "detached" });
+    expect(await panel.locator("main article p:first-child").allTextContents()).toEqual([
+      "Bun on GitHub",
+    ]);
+
+    await panel.getByRole("button", { name: "Posts", exact: true }).click();
+    await panel.getByText("No items match “githb” here.").waitFor();
+    await panel.getByRole("button", { name: "Search all items" }).click();
+    await panel.getByText("Bun on GitHub").waitFor();
+
+    await search.press("Escape");
+    await panel.getByText("jack's first tweet").waitFor();
+  });
+
   test("OS image file dropped into the panel is saved under Images", async () => {
     await panel.evaluate((bytes) => {
       const dt = new DataTransfer();
@@ -414,6 +431,27 @@ describe("dashboard, categories and rules", () => {
       document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true }));
     });
     await dash.getByText("Saved to Links · Design Inspo").waitFor();
+  });
+
+  test("search finds a fresh capture and composes with views", async () => {
+    await nav(/^All/).click();
+    await dash.keyboard.press("/");
+    const search = dash.getByRole("searchbox", { name: "Search library" });
+    expect(await search.evaluate((el) => el === document.activeElement)).toBe(true);
+    await dash.keyboard.type("playwright");
+    // The capture from the previous test is indexed incrementally (matched via its URL).
+    await dash.getByRole("article", { name: "Red square" }).waitFor({ state: "detached" });
+    expect(await dash.locator("main article").count()).toBeGreaterThanOrEqual(1);
+    expect(await dash.getByLabel("Sort").inputValue()).toBe("relevance");
+
+    await nav(/^Posts/).click();
+    await dash.getByText("No items match “playwright” in this view.").waitFor();
+    await dash.getByRole("button", { name: "Search all items" }).click();
+    await dash.locator("main article").first().waitFor();
+    await dash.screenshot({ path: `${ARTIFACTS}/dashboard-search.png` });
+
+    await search.press("Escape");
+    await dash.getByRole("article", { name: "Red square" }).waitFor();
   });
 
   test("Trash: delete permanently removes the unreferenced blob", async () => {

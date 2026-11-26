@@ -1,16 +1,18 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { FileText, Library, Upload } from "lucide-react";
-import { useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { FileText, Library, SearchX, Upload } from "lucide-react";
+import { useDeferredValue, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 
 import { ITEM_DRAG_TYPE, type CardContext } from "../../components/cards/CardActions";
 import { openInNewTab, openUrlFor } from "../../components/itemMeta";
+import { SearchInput } from "../../components/SearchInput";
 import { StatusBar } from "../../components/StatusBar";
 import { LibraryCanvas } from "../../components/views/VirtualViews";
 import { useCapture } from "../../hooks/useCapture";
-import { db, listCategories, queryLibrary } from "../../lib/db";
+import { useSearch } from "../../hooks/useSearch";
+import { db, listCategories } from "../../lib/db";
 import { snapshotDataTransfer } from "../../lib/drop";
 import { TYPE_LABELS } from "../../lib/labels";
-import type { LibraryView } from "../../lib/library";
+import { filterAndSort, type LibraryView } from "../../lib/library";
 import { sendMessage } from "../../lib/messages";
 import { ITEM_TYPES, type ItemType, type SavedItem, type UserCategory } from "../../types/vault";
 
@@ -51,9 +53,17 @@ export function App() {
   const scrollRef = useRef<HTMLElement>(null);
   const { status, show, capture, undo, dismiss } = useCapture();
 
+  const [search, setSearch] = useState("");
+  const query = useDeferredValue(search);
+
   const key = `${view.kind}:${view.id}`;
   const categories = useLiveQuery(() => listCategories(db), []) ?? NO_CATEGORIES;
-  const items = useLiveQuery(() => queryLibrary(db, { view, types: [], sort: "newest" }), [key]);
+  const all = useLiveQuery(() => db.items.toArray(), []);
+  const rank = useSearch(all, query);
+  const items = useMemo(
+    () => all && filterAndSort(all, { view, types: [], sort: "newest" }, rank),
+    [all, view, rank],
+  );
   const isActive = (v: LibraryView) => v.kind === view.kind && v.id === view.id;
 
   const ctx = useMemo<CardContext>(
@@ -133,6 +143,15 @@ export function App() {
         />
       )}
 
+      <SearchInput
+        value={search}
+        onChange={(q) => {
+          setSearch(q);
+          scrollRef.current?.scrollTo({ top: 0 });
+        }}
+        className="mx-3 mt-3"
+      />
+
       <nav className="flex gap-1.5 overflow-x-auto px-3 py-3" aria-label="Filter">
         <Pill active={isActive(ALL)} onClick={() => setView(ALL)}>
           All
@@ -158,7 +177,23 @@ export function App() {
       </nav>
 
       <main ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
-        {items === undefined ? null : items.length === 0 ? (
+        {items === undefined ? null : items.length === 0 && rank ? (
+          <div className="flex flex-col items-center gap-2 px-3 py-12 text-center text-sm text-neutral-500">
+            <SearchX size={24} className="opacity-60" />
+            <p>
+              No items match “{search.trim()}”{isActive(ALL) ? "" : " here"}.
+            </p>
+            {!isActive(ALL) && (
+              <button
+                type="button"
+                onClick={() => setView(ALL)}
+                className="rounded-md px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
+              >
+                Search all items
+              </button>
+            )}
+          </div>
+        ) : items.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-3 py-12 text-center text-sm text-neutral-500">
             <FileText size={24} className="opacity-60" />
             {empty}

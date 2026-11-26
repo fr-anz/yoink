@@ -1,6 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { FileText, Upload } from "lucide-react";
-import { useCallback, useMemo, useRef, useState, type DragEvent } from "react";
+import { FileText, SearchX, Upload } from "lucide-react";
+import { useCallback, useDeferredValue, useMemo, useRef, useState, type DragEvent } from "react";
 
 import { smartIcon, smartLabel, Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
@@ -10,10 +10,18 @@ import { ItemDetailModal } from "../../components/ItemDetailModal";
 import { StatusBar } from "../../components/StatusBar";
 import { LibraryCanvas } from "../../components/views/VirtualViews";
 import { useCapture } from "../../hooks/useCapture";
-import { db, emptyTrash, libraryCounts, listCategories, queryLibrary } from "../../lib/db";
+import { useSearch } from "../../hooks/useSearch";
+import { db, emptyTrash, listCategories } from "../../lib/db";
 import { snapshotDataTransfer } from "../../lib/drop";
 import { TYPE_LABELS } from "../../lib/labels";
-import { defaultLayoutFor, emptyCounts, type LibraryView, type SortOrder } from "../../lib/library";
+import {
+  countItems,
+  defaultLayoutFor,
+  emptyCounts,
+  filterAndSort,
+  type LibraryView,
+  type SortOrder,
+} from "../../lib/library";
 import type { CategoryLayout, ItemType, SavedItem, UserCategory } from "../../types/vault";
 
 const viewKey = (v: LibraryView) => `${v.kind}:${v.id}`;
@@ -52,14 +60,22 @@ export function App() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const { status, show, capture, undo, dismiss } = useCapture();
 
+  const [search, setSearch] = useState("");
+  const query = useDeferredValue(search);
+
   const key = viewKey(view);
   const categories = useLiveQuery(() => listCategories(db), []) ?? NO_CATEGORIES;
-  const counts = useLiveQuery(() => libraryCounts(db), []) ?? emptyCounts();
-  const items = useLiveQuery(
-    () => queryLibrary(db, { view, types, sort }),
-    // `view` is a fresh object per click; key on its identity instead.
-    [key, types.join(), sort],
+  // One live read of the vault feeds the view, the sidebar counts and the search index.
+  const allItems = useLiveQuery(() => db.items.toArray(), []);
+  const rank = useSearch(allItems, query);
+  const counts = useMemo(() => (allItems ? countItems(allItems) : emptyCounts()), [allItems]);
+  const items = useMemo(
+    () => allItems && filterAndSort(allItems, { view, types, sort }, rank),
+    [allItems, view, types, sort, rank],
   );
+  const searching = rank !== undefined;
+  /** A view or type chips hide some search hits. */
+  const narrowed = !(view.kind === "smart" && view.id === "all") || types.length > 0;
 
   const category = view.kind === "category" ? categories.find((c) => c.id === view.id) : undefined;
   const layout = layouts[key] ?? defaultLayoutFor(view, category?.defaultLayout);
@@ -115,6 +131,12 @@ export function App() {
           view={view}
           title={title}
           count={items?.length}
+          search={search}
+          onSearch={(q) => {
+            setSearch(q);
+            scrollRef.current?.scrollTo({ top: 0 });
+          }}
+          searching={searching}
           types={types}
           onTypes={setTypes}
           sort={sort}
@@ -154,7 +176,25 @@ export function App() {
             captureInto(e, category?.id);
           }}
         >
-          {items === undefined ? null : items.length === 0 ? (
+          {items === undefined ? null : items.length === 0 && searching ? (
+            <div className="flex flex-col items-center gap-2 px-6 py-24 text-center text-sm text-neutral-500">
+              <SearchX size={28} className="opacity-50" />
+              <p>
+                No items match “{search.trim()}”{narrowed ? " in this view" : ""}.
+              </p>
+              {narrowed ? (
+                <button
+                  type="button"
+                  onClick={() => selectView({ kind: "smart", id: "all" })}
+                  className="rounded-md px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
+                >
+                  Search all items
+                </button>
+              ) : (
+                <p className="text-xs">Try fewer or shorter words.</p>
+              )}
+            </div>
+          ) : items.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-6 py-24 text-center text-sm text-neutral-500">
               <FileText size={28} className="opacity-50" />
               {emptyMessage(view, types.length > 0)}

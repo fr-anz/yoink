@@ -1,8 +1,9 @@
 import { Dexie, type EntityTable } from "dexie";
 
-import { emptyCounts, filterAndSort, isActive, tallyItem, type LibraryQuery } from "./library";
+import { isActive } from "./library";
 import { sha256Hex } from "./media/hash";
 import { matchesRules } from "./rules/engine";
+import { SearchIndex, type SearchSnapshot } from "./search";
 import type {
   AutoFilterRuleGroup,
   ItemType,
@@ -17,6 +18,8 @@ export class VaultDB extends Dexie {
   items!: EntityTable<SavedItem, "id">;
   blobs!: EntityTable<MediaBlob, "hash">;
   categories!: EntityTable<UserCategory, "id">;
+  /** Derived caches (search index snapshot); safe to drop at any time. */
+  meta!: EntityTable<MetaRecord, "key">;
 
   constructor(name = "extdrop-vault") {
     super(name);
@@ -26,8 +29,11 @@ export class VaultDB extends Dexie {
       blobs: "hash",
       categories: "id, sortOrder",
     });
+    this.version(2).stores({ meta: "key" });
   }
 }
+
+export type MetaRecord = { key: "searchIndex"; value: SearchSnapshot };
 
 export const db = new VaultDB();
 
@@ -144,26 +150,15 @@ export async function findActiveBy(
 }
 
 // ---------------------------------------------------------------------------
-// Library queries
+// Search index snapshot
 
-/** Items for a dashboard view, filtered by type chips and sorted. */
-export async function queryLibrary(vault: VaultDB, query: LibraryQuery): Promise<SavedItem[]> {
-  const { view } = query;
-  const candidates =
-    view.kind === "category"
-      ? await vault.items.where("categoryIds").equals(view.id).toArray()
-      : view.id === "trash"
-        ? // `deletedAt: null` is not a valid index key, so only trashed items are indexed.
-          await vault.items.where("deletedAt").above(0).toArray()
-        : await vault.items.toArray();
-  return filterAndSort(candidates, query);
+/** Restore the persisted index; callers `sync` it with the vault before searching. */
+export async function loadSearchIndex(vault: VaultDB): Promise<SearchIndex> {
+  return SearchIndex.fromSnapshot((await vault.meta.get("searchIndex"))?.value);
 }
 
-/** Live sidebar counts for every smart view and category. */
-export async function libraryCounts(vault: VaultDB) {
-  const counts = emptyCounts();
-  await vault.items.each((item) => tallyItem(counts, item));
-  return counts;
+export async function saveSearchIndex(vault: VaultDB, index: SearchIndex): Promise<void> {
+  await vault.meta.put({ key: "searchIndex", value: index.toSnapshot() });
 }
 
 // ---------------------------------------------------------------------------
