@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useState, type DragEvent, type ReactNode } from "react";
 
-import { ITEM_DRAG_TYPE } from "../../components/cards/CardActions";
+import { readDraggedItemIds } from "../../components/cards/CardActions";
 import { TYPE_ICONS } from "../../components/itemMeta";
 import { syncDockCategories } from "../../lib/categories";
 import { db, reorderCategories, setCategoryOnItems } from "../../lib/db";
@@ -111,12 +111,16 @@ export function Sidebar({
     const mode = over?.mode;
     setOver(null);
     setDragId(null);
-    const itemId = e.dataTransfer.getData(ITEM_DRAG_TYPE);
+    const itemIds = readDraggedItemIds(e.dataTransfer);
     const movedId = e.dataTransfer.getData(CATEGORY_DRAG_TYPE);
-    if (itemId) {
-      const added = await setCategoryOnItems(db, [itemId], target.id);
+    if (itemIds.length) {
+      const added = await setCategoryOnItems(db, itemIds, target.id);
       notify({
-        text: added ? `Added to ${target.name}` : `Already in ${target.name}`,
+        text: !added
+          ? `Already in ${target.name}`
+          : itemIds.length === 1
+            ? `Added to ${target.name}`
+            : `Added ${added} item${added === 1 ? "" : "s"} to ${target.name}`,
         tone: added ? "ok" : "info",
       });
     } else if (movedId) {

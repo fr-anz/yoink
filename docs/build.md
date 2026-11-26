@@ -199,8 +199,8 @@ flowchart LR
 - [x] Connect instant search input in both **Side Panel** and **Full-Tab Dashboard**, composing seamlessly with active Type and Category filters + empty-state hints. Results rank by relevance while a query is active; `/` focuses the search box, `Escape` clears it.
 
 #### 3.2 Bulk Actions & Trash Management
-- [ ] Add multi-select mode in Dashboard (checkbox on hover + `Shift+Click` range select + floating bottom action bar).
-- [ ] Support bulk **Add/Move Category**, bulk **Pin/Unpin**, bulk **Move to Trash**, and **Empty Trash** (with full orphan blob garbage collection).
+- [x] Add multi-select mode in Dashboard (checkbox on hover + `Shift+Click` range select + floating bottom action bar). Also `Ctrl/Cmd+Click` to start selecting, `Ctrl/Cmd+A` select all, `Esc` clear; dragging a selected card onto a sidebar category files the whole selection.
+- [x] Support bulk **Add/Move Category**, bulk **Pin/Unpin**, bulk **Move to Trash**, and **Empty Trash** (with full orphan blob garbage collection). *Move* files items into only that category; category views add *Remove from …*; Trash view offers bulk **Restore** and **Delete Permanently**.
 
 #### 3.3 Self-Contained Local ZIP Backup & Restore (`lib/backup/zip.ts`)
 - [ ] Implement **Export Vault (.zip)** using `fflate`:

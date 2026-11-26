@@ -454,6 +454,43 @@ describe("dashboard, categories and rules", () => {
     await dash.getByRole("article", { name: "Red square" }).waitFor();
   });
 
+  test("bulk select: Shift+Click range, pin, trash, then select all and restore", async () => {
+    await nav(/^Images/).click();
+    const boxes = dash.getByRole("checkbox", { name: /^Select / });
+    await dash.getByRole("article").first().hover();
+    await boxes.first().click();
+    const bar = dash.getByRole("toolbar", { name: "Selection actions" });
+    await bar.getByText("1 selected").waitFor();
+    await boxes.nth(2).click({ modifiers: ["Shift"] });
+    await bar.getByText("3 selected").waitFor();
+    const titles = await dash
+      .locator('article[aria-selected="true"]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")!));
+    expect(titles).toHaveLength(3);
+    const selected = async () =>
+      (await vault()).items.filter((i) => titles.includes(i.title) && i.type === "image");
+
+    await bar.getByRole("button", { name: "Pin", exact: true }).click();
+    await dash.getByText("Pinned 3 items").waitFor();
+    expect((await selected()).every((i) => i.isPinned)).toBe(true);
+    await bar.getByRole("button", { name: "Unpin", exact: true }).click();
+    await dash.getByText("Unpinned 3 items").waitFor();
+    await dash.screenshot({ path: `${ARTIFACTS}/dashboard-bulk.png` });
+
+    await bar.getByRole("button", { name: "Move to Trash" }).click();
+    await dash.getByText("Moved 3 items to Trash").waitFor();
+    await bar.waitFor({ state: "detached" });
+    expect((await selected()).every((i) => i.deletedAt)).toBe(true);
+
+    await nav(/^Trash/).click();
+    await dash.locator("main h2").click(); // keyboard focus out of the search box
+    await dash.keyboard.press("ControlOrMeta+a");
+    await bar.getByText(`${await dash.getByRole("article").count()} selected`).waitFor();
+    await bar.getByRole("button", { name: "Restore" }).click();
+    await dash.getByText(/^Restored \d+ items?$/).waitFor();
+    expect((await selected()).every((i) => !i.deletedAt)).toBe(true);
+  });
+
   test("Trash: delete permanently removes the unreferenced blob", async () => {
     const [blue] = byTitle((await vault()).items, "Protected blue");
     await nav(/^All/).click();
