@@ -30,3 +30,18 @@ test("summarizeResults offers undo for a single save and counts batches", () => 
     ]),
   ).toEqual({ text: "Saved 2 items · 1 already saved · 1 failed", tone: "error" });
 });
+
+test("describeResult lists the drop target and auto-matched categories", () => {
+  const link = {
+    id: "a",
+    type: "link" as const,
+    title: "x",
+    categoryIds: [],
+    isPinned: false,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  expect(describeResult({ status: "saved", item: link, autoCategories: ["GitHub"] }, "Inbox")).toBe(
+    "Saved to Links · Inbox, GitHub",
+  );
+});

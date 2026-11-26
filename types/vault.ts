@@ -117,6 +117,30 @@ export interface AppSettings {
 
 export type CaptureSource = "dock" | "sidepanel" | "contextMenu" | "paste";
 
+/** A social post read from the live DOM around the dragged / right-clicked node. */
+export interface ExtractedPost {
+  platform: PostPlatform;
+  permalink?: string;
+  /** Headline posts (Reddit, HN) have a title separate from the body. */
+  title?: string;
+  authorName?: string;
+  authorHandle?: string;
+  avatarUrl?: string;
+  bodyText: string;
+  publishedAt?: number;
+  /** Attached images, highest resolution available; downloaded locally on save. */
+  imageUrls: string[];
+}
+
+/** Video details read from the live DOM (channel, title) and the URL (timestamp, thumbnail). */
+export interface ExtractedVideo {
+  platform: VideoPlatform;
+  title?: string;
+  channelName?: string;
+  timestampSeconds?: number;
+  thumbnailUrl?: string;
+}
+
 /**
  * Everything known about a capture before classification. Must stay
  * JSON-serializable: it crosses `runtime.sendMessage` and `storage.session`.
@@ -142,9 +166,18 @@ export interface CapturePayload {
   pageTitle?: string;
   /** Drop target category from the dock or context menu. */
   targetCategoryId?: string;
+  /** Live-DOM post around the dragged node (supported platforms only). */
+  post?: ExtractedPost;
+  /** Live-DOM video details for a dragged video link or a video page. */
+  video?: ExtractedVideo;
 }
 
 export type CaptureResult =
-  | { status: "saved"; item: SavedItem }
+  | {
+      status: "saved";
+      item: SavedItem;
+      /** Names of categories the item was auto-filed into by rules. */
+      autoCategories?: string[];
+    }
   | { status: "duplicate"; item: SavedItem }
   | { status: "error"; error: string };

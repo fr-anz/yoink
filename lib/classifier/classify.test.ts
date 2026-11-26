@@ -158,3 +158,64 @@ describe("duplicate keys", () => {
     expect(urlDedupeKey("quote", "https://a.com/")).toBeUndefined();
   });
 });
+
+describe("live-DOM enrichment", () => {
+  const post = {
+    platform: "x" as const,
+    permalink: "https://x.com/jack/status/20?s=20",
+    authorName: "jack",
+    authorHandle: "@jack",
+    avatarUrl: "https://pbs.twimg.com/a.jpg",
+    bodyText: "just setting up my twttr\nsecond line",
+    publishedAt: 1,
+    imageUrls: ["https://pbs.twimg.com/media/A?name=large"],
+  };
+
+  test("dragging a post permalink saves the extracted post", () => {
+    const c = classify(
+      drag({ pageUrl: "https://x.com/home", linkUrl: "https://x.com/jack/status/20", post }),
+    );
+    expect(c).toMatchObject({
+      type: "post",
+      title: "jack: just setting up my twttr",
+      url: "https://x.com/jack/status/20",
+      postMeta: { platform: "x", authorHandle: "@jack", bodyText: post.bodyText, publishedAt: 1 },
+      remoteMedia: { attachments: post.imageUrls, avatar: post.avatarUrl },
+    });
+  });
+
+  test("Save Post (no link) uses the post; other links inside a post stay links", () => {
+    expect(classify(drag({ pageUrl: "https://x.com/home", post }))?.type).toBe("post");
+    const c = classify(
+      drag({
+        pageUrl: "https://x.com/home",
+        linkUrl: "https://github.com/a/b",
+        linkText: "repo",
+        post,
+      }),
+    );
+    expect(c).toMatchObject({ type: "link", url: "https://github.com/a/b" });
+  });
+
+  test("videos keep timestamp, DOM channel/title and a YouTube thumbnail", () => {
+    const c = classify(
+      drag({
+        ...page,
+        linkUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m5s",
+        video: { platform: "youtube", channelName: "Rick Astley", title: "Never Gonna" },
+      }),
+    );
+    expect(c).toMatchObject({
+      type: "video",
+      title: "Never Gonna",
+      videoMeta: { platform: "youtube", channelName: "Rick Astley", timestampSeconds: 65 },
+      remoteMedia: { preview: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg" },
+    });
+  });
+
+  test("quotes get a text fragment deep link", () => {
+    expect(classify(drag({ ...page, text: "To be" }))?.quoteMeta?.textFragmentUrl).toBe(
+      "https://site.com/gallery#:~:text=To%20be",
+    );
+  });
+});

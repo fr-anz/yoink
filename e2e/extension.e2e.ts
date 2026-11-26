@@ -51,6 +51,14 @@ async function vault(): Promise<{ items: SavedItem[]; blobs: Blobs }> {
   });
 }
 
+async function getStoredSettings(): Promise<Record<string, unknown>> {
+  return sw.evaluate(async () => {
+    type Local = { get(key: string): Promise<Record<string, unknown>> };
+    const api = (globalThis as unknown as { chrome: { storage: { local: Local } } }).chrome;
+    return ((await api.storage.local.get("settings")).settings ?? {}) as Record<string, unknown>;
+  });
+}
+
 async function setSettings(settings: Record<string, unknown>) {
   await sw.evaluate(async (value) => {
     type Local = { set(items: Record<string, unknown>): Promise<void> };
@@ -70,13 +78,13 @@ const dock = () => page.locator('extdrop-dock .dock[data-open="true"]');
 const toast = (text: string | RegExp) =>
   page.locator("extdrop-dock .toast", { hasText: text }).waitFor({ timeout: 15_000 });
 
-/** Real mouse drag: press on `source`, wait for the dock, release over Quick Save. */
-async function dragToDock(source: Locator) {
+/** Real mouse drag: press on `source`, wait for the dock, release over a slot (Quick Save by default). */
+async function dragToDock(source: Locator, slotId = "quick") {
   const from = await center(source);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x + 15, from.y + 15, { steps: 5 });
-  const slot = dock().locator('[data-slot="quick"]');
+  const slot = dock().locator(`[data-slot="${slotId}"]`);
   await slot.waitFor({ timeout: 5_000 });
   await page.waitForTimeout(220); // slide-in transition
   const to = await center(slot);
@@ -262,13 +270,13 @@ describe("side panel", () => {
 
   test("lists saved items newest first and filters by type", async () => {
     await panel.getByText("Bun on GitHub").waitFor();
-    const titles = await panel.locator("main li p:first-child").allTextContents();
+    const titles = await panel.locator("main article p:first-child").allTextContents();
     // The link was dropped after the post, so it is listed first.
     expect(titles.indexOf("Bun on GitHub")).toBeLessThan(titles.indexOf("jack's first tweet"));
 
     await panel.getByRole("button", { name: "Posts", exact: true }).click();
     await panel.getByText("Bun on GitHub").waitFor({ state: "detached" });
-    expect(await panel.locator("main li p:first-child").allTextContents()).toEqual([
+    expect(await panel.locator("main article p:first-child").allTextContents()).toEqual([
       "jack's first tweet",
     ]);
     await panel.getByRole("button", { name: "All", exact: true }).click();
@@ -341,5 +349,98 @@ describe("side panel", () => {
     } finally {
       await ctx.setOffline(false);
     }
+  });
+});
+
+describe("dashboard, categories and rules", () => {
+  let dash: Page;
+  let categoryId: string;
+  const nav = (name: RegExp) =>
+    dash.getByRole("navigation", { name: "Library" }).getByRole("button", { name });
+
+  beforeAll(async () => {
+    dash = await ctx.newPage();
+    await dash.goto(`chrome-extension://${extensionId}/dashboard.html`);
+  });
+
+  test("renders saved items with smart-view counts and type chips", async () => {
+    await dash.getByRole("article", { name: "Red square" }).waitFor();
+    await nav(/^Posts/).click();
+    await dash.getByRole("article", { name: "jack's first tweet" }).waitFor();
+    expect(await dash.getByRole("article").count()).toBe(1);
+    await nav(/^All/).click();
+    await dash.getByRole("button", { name: "Links", exact: true }).click(); // type chip
+    await dash.getByRole("article", { name: "Bun on GitHub" }).waitFor();
+    expect(await dash.getByRole("article").count()).toBe(1);
+    await dash.getByRole("button", { name: "Clear", exact: true }).click();
+    await dash.screenshot({ path: `${ARTIFACTS}/dashboard.png` });
+  });
+
+  test("new pinned category with a rule retroactively files matching items", async () => {
+    await dash.getByRole("button", { name: "New Category", exact: true }).click();
+    await dash.getByPlaceholder("e.g. UI Inspo").fill("Design Inspo");
+    await dash.getByLabel("Pin to drop dock").check();
+    await dash.getByLabel("Auto-filter rules").check();
+    await dash.getByLabel("Value").fill("github.com");
+    await dash.getByText("Matches 1 existing item").waitFor();
+    await dash.screenshot({ path: `${ARTIFACTS}/category-modal.png` });
+    await dash.getByRole("button", { name: "Apply to existing items" }).click();
+    await dash.getByText("Added 1 existing item to Design Inspo").waitFor();
+    await dash.getByRole("button", { name: "Save", exact: true }).click();
+
+    const pinned = (await getStoredSettings()).pinnedDockCategories as Array<{
+      id: string;
+      name: string;
+    }>;
+    expect(pinned.map((c) => c.name)).toEqual(["Design Inspo"]);
+    categoryId = pinned[0]!.id;
+    const [link] = byTitle((await vault()).items, "Bun on GitHub");
+    expect(link?.categoryIds).toEqual([categoryId]);
+  });
+
+  test("pinned category appears in the dock and a drop on it files the item", async () => {
+    await page.bringToFront();
+    await dragToDock(page.locator("#plain"), categoryId);
+    await toast("Already saved in Images · Design Inspo");
+    const [red] = byTitle((await vault()).items, "Red square");
+    expect(red?.categoryIds).toContain(categoryId);
+  });
+
+  test("the rule auto-files new GitHub captures", async () => {
+    await dash.bringToFront();
+    await dash.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.setData("text/plain", "https://github.com/microsoft/playwright");
+      document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true }));
+    });
+    await dash.getByText("Saved to Links · Design Inspo").waitFor();
+  });
+
+  test("Trash: delete permanently removes the unreferenced blob", async () => {
+    const [blue] = byTitle((await vault()).items, "Protected blue");
+    await nav(/^All/).click();
+    await dash.getByRole("article", { name: "Protected blue" }).click();
+    await dash.getByRole("dialog").getByRole("button", { name: "Move to Trash" }).click();
+    await nav(/^Trash/).click();
+    await dash.getByRole("article", { name: "Protected blue" }).click();
+    const del = dash.getByRole("dialog").getByRole("button", { name: /Delete Permanently/ });
+    await del.click();
+    await dash.getByRole("button", { name: /delete forever/ }).click();
+    await dash.getByText("Deleted permanently").waitFor();
+    const { items, blobs } = await vault();
+    expect(byTitle(items, "Protected blue")).toEqual([]);
+    expect(blobs.some((b) => b.hash === blue!.primaryMediaHash)).toBe(false);
+  });
+
+  test("deleting a category keeps its items", async () => {
+    const before = (await vault()).items.length;
+    await dash.getByRole("button", { name: "Edit Design Inspo" }).click();
+    await dash.getByRole("button", { name: "Delete", exact: true }).click();
+    await dash.getByRole("button", { name: "Click again to delete" }).click();
+    await dash.getByText("Deleted Design Inspo (items kept)").waitFor();
+    const { items } = await vault();
+    expect(items).toHaveLength(before);
+    expect(items.every((i) => !i.categoryIds.includes(categoryId))).toBe(true);
+    expect((await getStoredSettings()).pinnedDockCategories).toEqual([]);
   });
 });

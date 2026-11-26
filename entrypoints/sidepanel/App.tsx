@@ -1,99 +1,72 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import {
-  ExternalLink,
-  FileText,
-  Film,
-  Image as ImageIcon,
-  Library,
-  Link as LinkIcon,
-  Loader2,
-  MessageSquare,
-  Quote,
-  Undo2,
-  Upload,
-  X,
-  type LucideIcon,
-} from "lucide-react";
-import { useCallback, useEffect, useState, type DragEvent } from "react";
+import { FileText, Library, Upload } from "lucide-react";
+import { useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 
-import { payloadsFromSnapshot, snapshotDataTransfer } from "./drop";
-import { useBlobUrl } from "../../hooks/useBlobUrl";
-import { captureItem, undoCapture, type CaptureDeps } from "../../lib/capture";
-import { db, listRecentItems } from "../../lib/db";
-import { summarizeResults, TYPE_LABELS } from "../../lib/labels";
-import { loadImageBlob } from "../../lib/media/fetcher";
-import { makeThumbnail } from "../../lib/media/thumbnail";
+import { ITEM_DRAG_TYPE, type CardContext } from "../../components/cards/CardActions";
+import { openInNewTab, openUrlFor } from "../../components/itemMeta";
+import { StatusBar } from "../../components/StatusBar";
+import { LibraryCanvas } from "../../components/views/VirtualViews";
+import { useCapture } from "../../hooks/useCapture";
+import { db, listCategories, queryLibrary } from "../../lib/db";
+import { snapshotDataTransfer } from "../../lib/drop";
+import { TYPE_LABELS } from "../../lib/labels";
+import type { LibraryView } from "../../lib/library";
 import { sendMessage } from "../../lib/messages";
-import type { Notice } from "../../lib/labels";
-import { ITEM_TYPES, type ItemType, type SavedItem } from "../../types/vault";
+import { ITEM_TYPES, type ItemType, type SavedItem, type UserCategory } from "../../types/vault";
 
-const deps: CaptureDeps = { vault: db, loadImage: loadImageBlob, makeThumbnail };
-/** Until list virtualization lands (Sprint 2), cap what the compact panel renders. */
-const LIST_LIMIT = 300;
-const STATUS_MS = 5000;
+const ALL: LibraryView = { kind: "smart", id: "all" };
+const NO_CATEGORIES: UserCategory[] = [];
 
-const TYPE_ICONS: Record<ItemType, LucideIcon> = {
-  image: ImageIcon,
-  post: MessageSquare,
-  link: LinkIcon,
-  video: Film,
-  quote: Quote,
-};
+/** Dragging a saved card around the panel is not a new capture. */
+const internal = (e: DragEvent) => e.dataTransfer.types.includes(ITEM_DRAG_TYPE);
 
-type Filter = "all" | ItemType;
-
-interface Status extends Notice {
-  id: number;
+function Pill({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+        active
+          ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+          : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+      }`}
+    >
+      {children}
+    </button>
+  );
 }
 
-let statusSeq = 0;
-
 export function App() {
-  const [filter, setFilter] = useState<Filter>("all");
+  const [view, setView] = useState<LibraryView>(ALL);
   const [dragging, setDragging] = useState(false);
-  const [status, setStatus] = useState<Status | null>(null);
+  const scrollRef = useRef<HTMLElement>(null);
+  const { status, show, capture, undo, dismiss } = useCapture();
 
-  const items = useLiveQuery(
-    () => listRecentItems(db, filter === "all" ? undefined : filter, LIST_LIMIT),
-    [filter],
+  const key = `${view.kind}:${view.id}`;
+  const categories = useLiveQuery(() => listCategories(db), []) ?? NO_CATEGORIES;
+  const items = useLiveQuery(() => queryLibrary(db, { view, types: [], sort: "newest" }), [key]);
+  const isActive = (v: LibraryView) => v.kind === view.kind && v.id === view.id;
+
+  const ctx = useMemo<CardContext>(
+    () => ({
+      categories,
+      onOpen: (item: SavedItem) => openInNewTab(openUrlFor(item)),
+      notify: show,
+    }),
+    [categories, show],
   );
-
-  useEffect(() => {
-    if (!status || status.tone === "busy") return;
-    const timer = setTimeout(() => setStatus((s) => (s?.id === status.id ? null : s)), STATUS_MS);
-    return () => clearTimeout(timer);
-  }, [status]);
-
-  const capture = useCallback(
-    async (snapshot: ReturnType<typeof snapshotDataTransfer>, source: "sidepanel" | "paste") => {
-      setStatus({ id: ++statusSeq, text: "Saving…", tone: "busy" });
-      const { payloads, revoke } = await payloadsFromSnapshot(snapshot, source);
-      try {
-        if (!payloads.length) {
-          setStatus({ id: ++statusSeq, text: "Nothing to save in this drop", tone: "error" });
-          return;
-        }
-        const results = await Promise.all(payloads.map((p) => captureItem(p, deps)));
-        setStatus({ id: ++statusSeq, ...summarizeResults(results) });
-      } finally {
-        revoke();
-      }
-    },
-    [],
-  );
-
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const { target } = e;
-      if (target instanceof Element && target.closest("input, textarea, [contenteditable]")) return;
-      e.preventDefault();
-      void capture(snapshotDataTransfer(e.clipboardData), "paste");
-    };
-    document.addEventListener("paste", onPaste);
-    return () => document.removeEventListener("paste", onPaste);
-  }, [capture]);
 
   const onDragOver = (e: DragEvent) => {
+    if (internal(e)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
     if (!dragging) setDragging(true);
@@ -102,19 +75,20 @@ export function App() {
     if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
   };
   const onDrop = (e: DragEvent) => {
+    if (internal(e)) return;
     e.preventDefault();
     setDragging(false);
-    void capture(snapshotDataTransfer(e.dataTransfer), "sidepanel");
+    const targetCategoryId = view.kind === "category" ? view.id : undefined;
+    void capture(snapshotDataTransfer(e.dataTransfer), "sidepanel", targetCategoryId);
   };
 
-  const undo = async (itemId: string) => {
-    const ok = await undoCapture(db, itemId);
-    setStatus({
-      id: ++statusSeq,
-      text: ok ? "Removed" : "Couldn't undo",
-      tone: ok ? "info" : "error",
-    });
-  };
+  const selected = view.kind === "category" ? categories.find((c) => c.id === view.id) : undefined;
+  const empty =
+    view.kind === "category"
+      ? `Nothing in ${selected?.name ?? "this category"} yet. Drops here are filed into it.`
+      : view.id === "all"
+        ? "Nothing saved yet. Drag something from any page onto the dock or here."
+        : `No ${TYPE_LABELS[view.id as ItemType].toLowerCase()} saved yet.`;
 
   return (
     <div
@@ -142,163 +116,64 @@ export function App() {
         }`}
       >
         <Upload size={20} />
-        <p className="text-sm font-medium">Drop images, links or text here</p>
+        <p className="text-sm font-medium">
+          {selected ? `Drop here to save into ${selected.name}` : "Drop images, links or text here"}
+        </p>
         <p className="text-xs opacity-80">
           Files from your computer work too · or paste with Ctrl/⌘+V
         </p>
       </div>
 
-      {status && <StatusBar status={status} onUndo={undo} onDismiss={() => setStatus(null)} />}
+      {status && (
+        <StatusBar
+          className="mx-3 mt-2"
+          status={status}
+          onUndo={(id) => void undo(id)}
+          onDismiss={dismiss}
+        />
+      )}
 
-      <nav className="flex gap-1.5 overflow-x-auto px-3 py-3" aria-label="Filter by type">
-        {(["all", ...ITEM_TYPES] as const).map((value) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={filter === value}
-            onClick={() => setFilter(value)}
-            className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-              filter === value
-                ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
-                : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
-            }`}
+      <nav className="flex gap-1.5 overflow-x-auto px-3 py-3" aria-label="Filter">
+        <Pill active={isActive(ALL)} onClick={() => setView(ALL)}>
+          All
+        </Pill>
+        {ITEM_TYPES.map((t) => (
+          <Pill
+            key={t}
+            active={isActive({ kind: "smart", id: t })}
+            onClick={() => setView({ kind: "smart", id: t })}
           >
-            {value === "all" ? "All" : TYPE_LABELS[value]}
-          </button>
+            {TYPE_LABELS[t]}
+          </Pill>
+        ))}
+        {categories.map((c) => (
+          <Pill
+            key={c.id}
+            active={isActive({ kind: "category", id: c.id })}
+            onClick={() => setView({ kind: "category", id: c.id })}
+          >
+            {c.icon} {c.name}
+          </Pill>
         ))}
       </nav>
 
-      <main className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <main ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
         {items === undefined ? null : items.length === 0 ? (
-          <EmptyState filter={filter} />
-        ) : filter === "image" ? (
-          <div className="columns-2 gap-2">
-            {items.map((item) => (
-              <ImageTile key={item.id} item={item} />
-            ))}
+          <div className="flex flex-col items-center gap-2 px-3 py-12 text-center text-sm text-neutral-500">
+            <FileText size={24} className="opacity-60" />
+            {empty}
           </div>
         ) : (
-          <ul className="flex flex-col gap-1">
-            {items.map((item) => (
-              <ItemRow key={item.id} item={item} />
-            ))}
-          </ul>
+          <LibraryCanvas
+            key={key}
+            layout={view.kind === "smart" && view.id === "image" ? "masonry" : "list"}
+            minColumnWidth={140}
+            items={items}
+            scrollRef={scrollRef}
+            ctx={ctx}
+          />
         )}
       </main>
     </div>
-  );
-}
-
-function StatusBar({
-  status,
-  onUndo,
-  onDismiss,
-}: {
-  status: Status;
-  onUndo: (id: string) => void;
-  onDismiss: () => void;
-}) {
-  const tone = {
-    busy: "border-neutral-300 dark:border-neutral-700",
-    ok: "border-green-600",
-    info: "border-blue-500",
-    error: "border-red-600",
-  }[status.tone];
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className={`mx-3 mt-2 flex items-center gap-2 rounded-lg border-l-4 bg-neutral-50 py-1.5 pr-1.5 pl-3 text-xs dark:bg-neutral-900 ${tone}`}
-    >
-      {status.tone === "busy" && <Loader2 size={14} className="animate-spin" />}
-      <span className="min-w-0 flex-1">{status.text}</span>
-      {status.undoItemId && (
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 rounded px-2 py-1 font-semibold text-blue-600 hover:bg-neutral-200 dark:text-blue-400 dark:hover:bg-neutral-800"
-          onClick={() => onUndo(status.undoItemId!)}
-        >
-          <Undo2 size={12} /> Undo
-        </button>
-      )}
-      <button
-        type="button"
-        aria-label="Dismiss"
-        className="rounded p-1 text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800"
-        onClick={onDismiss}
-      >
-        <X size={12} />
-      </button>
-    </div>
-  );
-}
-
-function EmptyState({ filter }: { filter: Filter }) {
-  return (
-    <div className="flex flex-col items-center gap-2 py-12 text-center text-sm text-neutral-500">
-      <FileText size={24} className="opacity-60" />
-      {filter === "all"
-        ? "Nothing saved yet. Drag something from any page onto the dock or here."
-        : `No ${TYPE_LABELS[filter].toLowerCase()} saved yet.`}
-    </div>
-  );
-}
-
-function openUrl(url: string | undefined) {
-  if (url) window.open(url, "_blank", "noopener");
-}
-
-function ImageTile({ item }: { item: SavedItem }) {
-  const src = useBlobUrl(item.thumbnailHash ?? item.primaryMediaHash);
-  const { width = 0, height = 0 } = item.imageMeta ?? {};
-  return (
-    <button
-      type="button"
-      title={item.title}
-      onClick={() => openUrl(item.url ?? item.sourcePageUrl)}
-      className="mb-2 block w-full overflow-hidden rounded-lg bg-neutral-100 dark:bg-neutral-800"
-      style={width && height ? { aspectRatio: `${width} / ${height}` } : undefined}
-    >
-      {/* SVGs render through <img> only, so embedded scripts can never run. */}
-      {src && (
-        <img src={src} alt={item.imageMeta?.altText ?? ""} className="h-full w-full object-cover" />
-      )}
-    </button>
-  );
-}
-
-function ItemRow({ item }: { item: SavedItem }) {
-  const thumb = useBlobUrl(item.thumbnailHash ?? item.primaryMediaHash);
-  const Icon = TYPE_ICONS[item.type];
-  const url = item.url ?? item.sourcePageUrl;
-  const subtitle =
-    item.type === "quote"
-      ? item.quoteMeta?.text
-      : [item.domain, TYPE_LABELS[item.type]].filter(Boolean).join(" · ");
-  return (
-    <li className="group flex items-center gap-2.5 rounded-lg p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-900">
-      <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-neutral-100 text-neutral-500 dark:bg-neutral-800">
-        {thumb ? (
-          <img src={thumb} alt="" className="h-full w-full object-cover" />
-        ) : (
-          <Icon size={16} />
-        )}
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{item.title}</p>
-        <p className="truncate text-xs text-neutral-500">{subtitle}</p>
-      </div>
-      {url && (
-        <button
-          type="button"
-          aria-label="Open source"
-          title="Open source"
-          className="rounded p-1.5 text-neutral-500 opacity-0 group-hover:opacity-100 hover:bg-neutral-200 focus-visible:opacity-100 dark:hover:bg-neutral-800"
-          onClick={() => openUrl(url)}
-        >
-          <ExternalLink size={14} />
-        </button>
-      )}
-    </li>
   );
 }

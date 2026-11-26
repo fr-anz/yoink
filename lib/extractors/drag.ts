@@ -1,42 +1,23 @@
+import { bestImageSrc } from "./dom";
+import { extractPost } from "./posts";
+import { extractVideo } from "./video";
 import type { CapturePayload } from "../../types/vault";
 
-/** Largest candidate of a `srcset` (by `w`, else by `x` density), resolved against `base`. */
-export function pickLargestFromSrcset(srcset: string, base: string): string | undefined {
-  let best: { url: string; w: number; x: number } | undefined;
-  // Candidate URLs may contain commas (e.g. CDN transforms), so split on ", " boundaries.
-  for (const candidate of srcset.split(/,\s+/)) {
-    const [rawUrl, descriptor = "1x"] = candidate.trim().split(/\s+/);
-    if (!rawUrl) continue;
-    const value = Number.parseFloat(descriptor);
-    const w = descriptor.endsWith("w") ? value : 0;
-    const x = descriptor.endsWith("x") ? value : 0;
-    if (!best || w > best.w || (w === best.w && x > best.x)) {
-      try {
-        best = { url: new URL(rawUrl.replace(/,$/, ""), base).href, w, x };
-      } catch {
-        // skip unparsable candidate
-      }
-    }
-  }
-  return best?.url;
-}
+export { bestImageSrc, pickLargestFromSrcset } from "./dom";
 
-/** Highest-resolution URL for an `<img>`, including `<picture><source>` candidates. */
-export function bestImageSrc(img: HTMLImageElement): string | undefined {
-  const base = img.ownerDocument.baseURI;
-  const sets = [img.srcset];
-  if (img.parentElement instanceof HTMLPictureElement) {
-    for (const source of img.parentElement.querySelectorAll("source[srcset]")) {
-      if (!source.getAttribute("type") || source.getAttribute("type")?.startsWith("image/")) {
-        sets.push(source.getAttribute("srcset") ?? "");
-      }
-    }
-  }
-  const fromSets = sets
-    .filter(Boolean)
-    .map((s) => pickLargestFromSrcset(s, base))
-    .find(Boolean);
-  return fromSets ?? (img.currentSrc || img.src || undefined);
+/**
+ * Post and video details around a node, read from the live DOM so saves keep
+ * author, text and media even for logged-in pages the background cannot fetch.
+ * `url` is the dragged link (or the page) the video details should describe.
+ */
+export function liveContext(
+  el: Element,
+  url: string,
+  doc: Document = document,
+): Pick<CapturePayload, "post" | "video"> {
+  const post = extractPost(el, doc.location.href);
+  const video = extractVideo(el, url, doc);
+  return { ...(post && { post }), ...(video && { video }) };
 }
 
 function elementOf(target: EventTarget | null | undefined): Element | undefined {
@@ -61,7 +42,7 @@ export function payloadFromDragTarget(
   const selection = doc.getSelection();
   const text = selection?.toString().trim();
   if (text && target instanceof Node && selection?.containsNode(target, true)) {
-    return { payload: { ...page, text } };
+    return { payload: { ...page, text, ...liveContext(el, page.pageUrl, doc) } };
   }
 
   const anchor = el.closest<HTMLAnchorElement>("a[href]");
@@ -70,10 +51,12 @@ export function payloadFromDragTarget(
   if (img) {
     const imageUrl = bestImageSrc(img);
     if (!imageUrl) return undefined;
-    return { payload: { ...page, imageUrl, imageAlt: img.alt, linkUrl }, img };
+    const context = liveContext(el, linkUrl ?? page.pageUrl, doc);
+    return { payload: { ...page, imageUrl, imageAlt: img.alt, linkUrl, ...context }, img };
   }
   if (linkUrl) {
-    return { payload: { ...page, linkUrl, linkText: anchor?.textContent?.trim() || undefined } };
+    const linkText = anchor?.textContent?.trim() || undefined;
+    return { payload: { ...page, linkUrl, linkText, ...liveContext(el, linkUrl, doc) } };
   }
   return undefined;
 }

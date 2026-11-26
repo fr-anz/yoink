@@ -21,6 +21,10 @@ export interface MessageMap {
   READ_IMAGE: { req: { url: string }; res: { dataUrl?: string } };
   /** background → content: show the save toast for a context-menu capture. */
   SHOW_TOAST: { req: { result: CaptureResult }; res: { ok: boolean } };
+  /** background → content: live-DOM post/video around the last right-clicked node. */
+  READ_CONTEXT: { req: { url?: string }; res: Pick<CapturePayload, "post" | "video"> };
+  /** extension page → background: fetch page metadata for a saved item (async, best-effort). */
+  ENRICH_ITEM: { req: { itemId: string }; res: { ok: boolean } };
 }
 
 export type MessageType = keyof MessageMap;
