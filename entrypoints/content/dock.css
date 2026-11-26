@@ -1,5 +1,8 @@
 /* Plain CSS (not Tailwind): the dock is injected on every page, so keep it tiny and
-   avoid Tailwind v4's @property-based utilities, which do not register inside a shadow root. */
+   avoid Tailwind v4's CSS-property-registration utilities, which do not register inside a
+   shadow root. Never write the at-rule names "property" / "font-face" with an "@" anywhere
+   in this file, comments included: WXT's splitShadowRootCss regex ignores comments, and in
+   dev builds (unminified) it cuts the stylesheet apart. See dock-css.test.ts. */
 
 :host {
   --dock-bg: rgb(255 255 255 / 0.92);
