@@ -4,17 +4,26 @@
    in this file, comments included: WXT's splitShadowRootCss regex ignores comments, and in
    dev builds (unminified) it cuts the stylesheet apart. See dock-css.test.ts. */
 
+/* Same design language as the extension pages (see AGENTS.md, Design system):
+   depth from tone, ink marks the primary target, colour comes from category identity. */
 :host {
-  --dock-bg: rgb(255 255 255 / 0.92);
-  --dock-fg: #171717;
-  --dock-muted: #737373;
-  --dock-border: rgb(0 0 0 / 0.1);
-  --dock-slot: rgb(0 0 0 / 0.04);
-  --dock-accent: #2563eb;
-  --dock-accent-soft: rgb(37 99 235 / 0.12);
-  --dock-shadow: 0 12px 40px rgb(0 0 0 / 0.18), 0 2px 8px rgb(0 0 0 / 0.08);
+  --dock-bg: rgb(247 247 245 / 0.86);
+  --dock-fg: #18181b;
+  --dock-muted: #71717a;
+  --dock-raised: #ffffff;
+  --dock-tray: rgb(0 0 0 / 0.05);
+  --dock-ink: #18181b;
+  --dock-on-ink: #ffffff;
+  --dock-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.7), 0 0 0 1px rgb(0 0 0 / 0.07), 0 2px 6px rgb(0 0 0 / 0.05),
+    0 28px 60px -18px rgb(0 0 0 / 0.35);
+  --dock-slot-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.7), 0 0 0 1px rgb(0 0 0 / 0.05), 0 1px 2px rgb(0 0 0 / 0.05),
+    0 3px 8px -3px rgb(0 0 0 / 0.1);
   --dock-ok: #16a34a;
   --dock-error: #dc2626;
+  --dock-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
+  --dock-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Dark palette: forced by the Dark theme setting, or following the OS unless Light is forced.
@@ -24,24 +33,40 @@
 }
 
 .root[data-theme="dark"] {
-  --dock-bg: rgb(23 23 23 / 0.92);
-  --dock-fg: #f5f5f5;
-  --dock-muted: #a3a3a3;
-  --dock-border: rgb(255 255 255 / 0.12);
-  --dock-slot: rgb(255 255 255 / 0.05);
-  --dock-accent: #60a5fa;
-  --dock-accent-soft: rgb(96 165 250 / 0.16);
+  --dock-bg: rgb(24 24 27 / 0.86);
+  --dock-fg: #f4f4f5;
+  --dock-muted: #a1a1aa;
+  --dock-raised: #27272a;
+  --dock-tray: rgb(255 255 255 / 0.06);
+  --dock-ink: #f4f4f5;
+  --dock-on-ink: #18181b;
+  --dock-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.09),
+    0 28px 60px -18px rgb(0 0 0 / 0.8);
+  --dock-slot-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px rgb(255 255 255 / 0.07),
+    0 3px 8px -3px rgb(0 0 0 / 0.5);
+  --dock-ok: #4ade80;
+  --dock-error: #f87171;
 }
 
 @media (prefers-color-scheme: dark) {
   .root:not([data-theme="light"]) {
-    --dock-bg: rgb(23 23 23 / 0.92);
-    --dock-fg: #f5f5f5;
-    --dock-muted: #a3a3a3;
-    --dock-border: rgb(255 255 255 / 0.12);
-    --dock-slot: rgb(255 255 255 / 0.05);
-    --dock-accent: #60a5fa;
-    --dock-accent-soft: rgb(96 165 250 / 0.16);
+    --dock-bg: rgb(24 24 27 / 0.86);
+    --dock-fg: #f4f4f5;
+    --dock-muted: #a1a1aa;
+    --dock-raised: #27272a;
+    --dock-tray: rgb(255 255 255 / 0.06);
+    --dock-ink: #f4f4f5;
+    --dock-on-ink: #18181b;
+    --dock-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.09),
+      0 28px 60px -18px rgb(0 0 0 / 0.8);
+    --dock-slot-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px rgb(255 255 255 / 0.07),
+      0 3px 8px -3px rgb(0 0 0 / 0.5);
+    --dock-ok: #4ade80;
+    --dock-error: #f87171;
   }
 }
 
@@ -63,46 +88,49 @@
     sans-serif;
   color: var(--dock-fg);
   background: var(--dock-bg);
-  border: 1px solid var(--dock-border);
   box-shadow: var(--dock-shadow);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
 }
 
+/* Leaving is quick and plain (get out of the way); arriving uses a spring (see [data-open]). */
 .dock {
   display: flex;
-  gap: 8px;
-  padding: 10px;
-  border-radius: 16px;
+  gap: 6px;
+  padding: 7px;
+  border-radius: 22px;
   opacity: 0;
   pointer-events: none;
   transition:
-    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    opacity 120ms ease-out;
+    transform 160ms ease-in,
+    opacity 140ms ease-in;
 }
 
 .dock[data-open="true"] {
   opacity: 1;
   pointer-events: auto;
   transform: none;
+  transition:
+    transform 300ms var(--dock-spring),
+    opacity 160ms ease-out;
 }
 
 .dock--right,
 .dock--left {
   top: 50%;
   flex-direction: column;
-  width: 148px;
+  width: 156px;
   translate: 0 -50%;
 }
 
 .dock--right {
   right: 16px;
-  transform: translateX(24px);
+  transform: translateX(28px) scale(0.96);
 }
 
 .dock--left {
   left: 16px;
-  transform: translateX(-24px);
+  transform: translateX(-28px) scale(0.96);
 }
 
 .dock--bottom {
@@ -110,59 +138,56 @@
   left: 50%;
   flex-direction: row;
   translate: -50% 0;
-  transform: translateY(24px);
+  transform: translateY(28px) scale(0.96);
 }
 
-.dock--bottom .slot {
-  width: 120px;
-}
-
+/* A slot is a drop target. Side docks lay slots out as rows; the bottom dock as tiles. */
 .slot {
+  --slot-color: var(--dock-ink);
+  position: relative;
   display: flex;
-  flex-direction: column;
+  gap: 10px;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 64px;
-  padding: 10px 8px;
-  text-align: center;
-  background: var(--dock-slot);
-  border: 2px dashed var(--dock-border);
-  border-radius: 12px;
+  min-height: 50px;
+  padding: 9px 10px;
+  color: var(--dock-fg);
+  background: var(--dock-raised);
+  border-radius: 15px;
+  box-shadow: var(--dock-slot-shadow);
   transition:
-    background 100ms ease-out,
-    border-color 100ms ease-out,
-    transform 100ms ease-out;
+    transform 260ms var(--dock-spring),
+    background 140ms ease-out,
+    color 140ms ease-out,
+    opacity 160ms ease-out,
+    box-shadow 160ms ease-out;
 }
 
 .slot > * {
   pointer-events: none;
 }
 
-.slot--primary {
-  min-height: 96px;
-}
-
-.slot[data-hover="true"] {
-  background: var(--dock-accent-soft);
-  border-color: var(--dock-accent);
-  border-style: solid;
-  transform: scale(1.03);
-}
-
 .slot__icon {
+  flex-shrink: 0;
   display: inline-flex;
-  font-size: 18px;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  font-size: 16px;
   line-height: 1;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--slot-color) 16%, transparent);
+  transition: background 140ms ease-out;
 }
 
-.slot--primary .slot__icon,
-.slot[data-hover="true"] .slot__icon {
-  color: var(--dock-accent);
+.slot__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
 }
 
 .slot__label {
-  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -174,29 +199,105 @@
   color: var(--dock-muted);
 }
 
+/* Quick Save is the one primary target: the only ink surface in the dock. */
+.slot--primary {
+  min-height: 64px;
+  color: var(--dock-on-ink);
+  background: var(--dock-ink);
+}
+
+.slot--primary .slot__icon {
+  background: color-mix(in oklab, var(--dock-on-ink) 14%, transparent);
+}
+
+.slot--primary .slot__hint {
+  color: color-mix(in oklab, var(--dock-on-ink) 60%, transparent);
+}
+
+.dock--bottom .slot {
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  width: 112px;
+  min-height: 76px;
+  text-align: center;
+}
+
+.dock--bottom .slot__text {
+  align-items: center;
+  max-width: 100%;
+}
+
+/* The slot under the pointer reaches toward it and takes its category colour;
+   the other slots recede so the drop target is unmistakable. */
+.dock:has(.slot[data-hover="true"]) .slot:not([data-hover="true"]) {
+  opacity: 0.55;
+}
+
+.slot[data-hover="true"] {
+  color: #fff;
+  background: var(--slot-color);
+  box-shadow:
+    0 0 0 4px color-mix(in oklab, var(--slot-color) 22%, transparent),
+    0 10px 24px -8px color-mix(in oklab, var(--slot-color) 60%, transparent);
+}
+
+.slot[data-hover="true"] .slot__icon {
+  background: rgb(255 255 255 / 0.22);
+}
+
+.slot[data-hover="true"] .slot__hint {
+  color: rgb(255 255 255 / 0.7);
+}
+
+.slot--primary[data-hover="true"] {
+  color: var(--dock-on-ink);
+  background: var(--dock-ink);
+}
+
+.dock--right .slot[data-hover="true"] {
+  transform: translateX(-6px) scale(1.03);
+}
+
+.dock--left .slot[data-hover="true"] {
+  transform: translateX(6px) scale(1.03);
+}
+
+.dock--bottom .slot[data-hover="true"] {
+  transform: translateY(-6px) scale(1.04);
+}
+
 .toast {
   right: 16px;
   bottom: 16px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   max-width: min(420px, calc(100vw - 32px));
-  padding: 8px 8px 8px 12px;
-  border-radius: 12px;
-  animation: toast-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  padding: 6px 6px 6px 12px;
+  border-radius: 16px;
+  animation: toast-in 280ms var(--dock-out);
 }
 
-.toast--ok {
-  border-left: 3px solid var(--dock-ok);
+/* Tone is a shape plus a colour, so it reads without colour vision. */
+.toast__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--dock-muted);
 }
 
-.toast--error {
-  border-left: 3px solid var(--dock-error);
+.toast--ok .toast__icon {
+  color: var(--dock-ok);
+}
+
+.toast--error .toast__icon {
+  color: var(--dock-error);
 }
 
 .toast__text {
   flex: 1;
   min-width: 0;
+  padding: 4px 0;
 }
 
 .toast button {
@@ -204,20 +305,21 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 8px;
-  border-radius: 8px;
+  padding: 5px 8px;
+  border-radius: 10px;
   cursor: pointer;
   color: var(--dock-muted);
+  transition: background 120ms ease-out;
 }
 
 .toast button:hover,
 .toast button:focus-visible {
   color: var(--dock-fg);
-  background: var(--dock-slot);
+  background: var(--dock-tray);
 }
 
 .toast .toast__action {
-  color: var(--dock-accent);
+  color: var(--dock-fg);
   font-weight: 600;
 }
 
@@ -234,12 +336,13 @@
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px) scale(0.98);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .dock,
+  .dock[data-open="true"],
   .slot,
   .toast,
   .spin {

@@ -6,7 +6,7 @@ import { CardShell, type CardContext } from "./CardActions";
 function Attachment({ hash }: { hash: string }) {
   const src = useBlobUrl(hash);
   return (
-    <div className="aspect-square overflow-hidden rounded-lg bg-neutral-100 dark:bg-neutral-800">
+    <div className="aspect-square overflow-hidden rounded-xl bg-tray">
       {src && (
         <img
           decoding="async"
@@ -23,7 +23,7 @@ function Attachment({ hash }: { hash: string }) {
 export function Avatar({ hash, name }: { hash?: string; name?: string }) {
   const src = useBlobUrl(hash);
   return (
-    <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-neutral-200 text-xs font-semibold text-neutral-600 uppercase dark:bg-neutral-800 dark:text-neutral-300">
+    <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-tray text-xs font-semibold text-ink-2 uppercase shadow-inset">
       {src ? (
         <img decoding="async" src={src} alt="" className="h-full w-full object-cover" />
       ) : (
@@ -33,15 +33,7 @@ export function Avatar({ hash, name }: { hash?: string; name?: string }) {
   );
 }
 
-export function PlatformBadge({ label }: { label: string }) {
-  return (
-    <span className="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-neutral-600 uppercase dark:bg-neutral-800 dark:text-neutral-300">
-      {label}
-    </span>
-  );
-}
-
-/** Social post: platform badge, author, clean text and the local attachment strip. */
+/** Social post: author, clean text, the local attachment strip, then platform and date. */
 export function PostCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
   const meta = item.postMeta;
   // The same image can be attached twice; render each blob once.
@@ -54,23 +46,18 @@ export function PostCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
     <CardShell
       item={item}
       ctx={ctx}
-      className="flex flex-col gap-3 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900"
+      className="flex flex-col gap-3 rounded-2xl bg-raised p-4 shadow-raised"
     >
-      <header className="flex items-center gap-2 pr-28">
+      <header className="flex items-center gap-2.5">
         <Avatar hash={meta?.authorAvatarHash} name={author} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{meta?.authorName ?? item.domain}</p>
-          {meta?.authorHandle && (
-            <p className="truncate text-xs text-neutral-500">{meta.authorHandle}</p>
-          )}
+          {meta?.authorHandle && <p className="truncate text-xs text-ink-3">{meta.authorHandle}</p>}
         </div>
       </header>
-      <div className="absolute top-4 right-4 group-hover:invisible group-focus-within:invisible">
-        <PlatformBadge label={PLATFORM_LABELS[meta?.platform ?? "other"]} />
-      </div>
       {showTitle && <p className="text-sm leading-snug font-semibold">{item.title}</p>}
       {meta?.bodyText && (
-        <p className="line-clamp-6 text-sm leading-relaxed whitespace-pre-line text-neutral-700 dark:text-neutral-300">
+        <p className="line-clamp-6 text-sm leading-relaxed whitespace-pre-line text-ink-2">
           {meta.bodyText}
         </p>
       )}
@@ -87,11 +74,15 @@ export function PostCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
           src={cover}
           alt=""
           draggable={false}
-          className="w-full rounded-lg object-cover"
+          className="w-full rounded-xl object-cover"
         />
       )}
-      <footer className="truncate text-xs text-neutral-500">
-        {meta?.publishedAt ? new Date(meta.publishedAt).toLocaleDateString() : item.domain}
+      <footer className="flex items-center gap-1.5 truncate text-xs text-ink-3">
+        <span className="font-medium text-ink-2">{PLATFORM_LABELS[meta?.platform ?? "other"]}</span>
+        <span aria-hidden>·</span>
+        <span className="truncate">
+          {meta?.publishedAt ? new Date(meta.publishedAt).toLocaleDateString() : item.domain}
+        </span>
       </footer>
     </CardShell>
   );

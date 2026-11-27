@@ -1,25 +1,27 @@
-import { Quote } from "lucide-react";
-
 import type { SavedItem } from "../../types/vault";
 import { CardShell, type CardContext } from "./CardActions";
 
-/** Editorial quote with source attribution; "Open source" uses the text-fragment deep link. */
+/**
+ * Editorial quote on warm paper: the tint is the quote's identity, the text
+ * is the content. "Open source" uses the text-fragment deep link.
+ */
 export function QuoteCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
   return (
     <CardShell
       item={item}
       ctx={ctx}
-      className="flex flex-col gap-3 rounded-xl border border-amber-200/70 bg-amber-50/60 p-5 dark:border-amber-900/40 dark:bg-amber-950/20"
+      className="flex flex-col gap-4 overflow-hidden rounded-2xl bg-[#fbf6ea] p-5 shadow-raised dark:bg-[#211d14]"
     >
-      <Quote size={18} className="text-amber-600/70 dark:text-amber-400/70" />
-      <blockquote className="line-clamp-[10] font-serif text-base leading-relaxed text-neutral-800 dark:text-neutral-100">
+      <blockquote className="relative line-clamp-[10] font-serif text-[15px] leading-relaxed text-neutral-800 dark:text-neutral-100">
         {item.quoteMeta?.text ?? item.title}
       </blockquote>
-      <footer className="min-w-0 text-xs text-neutral-500">
-        <p className="truncate font-medium text-neutral-700 dark:text-neutral-300">
+      <footer className="min-w-0 text-xs">
+        <p className="truncate font-medium text-amber-900/80 dark:text-amber-100/80">
           {item.sourcePageTitle ?? item.title}
         </p>
-        {item.domain && <p className="truncate">{item.domain}</p>}
+        {item.domain && (
+          <p className="truncate text-amber-900/50 dark:text-amber-100/45">{item.domain}</p>
+        )}
       </footer>
     </CardShell>
   );

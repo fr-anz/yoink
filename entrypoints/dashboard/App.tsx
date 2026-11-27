@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { FileText, SearchX, Settings as SettingsIcon, Upload } from "lucide-react";
+import { FileText, SearchX, Settings as SettingsIcon, Upload } from "../../components/icons";
 import {
   useCallback,
   useDeferredValue,
@@ -8,16 +8,31 @@ import {
   useRef,
   useState,
   type DragEvent,
+  type ReactNode,
 } from "react";
 
 import { BulkBar } from "./BulkBar";
+import { CategoriesPage, folderPreviews } from "./CategoriesPage";
 import { SettingsPage } from "./Settings";
-import { smartIcon, smartLabel, Sidebar } from "./Sidebar";
+import { CategoriesIcon, SMART_ICONS, smartLabel, Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { CategoryModal } from "../../components/CategoryModal";
-import { ITEM_DRAG_TYPE, type CardContext } from "../../components/cards/CardActions";
+import {
+  CategoryGlyph,
+  ITEM_DRAG_TYPE,
+  type CardContext,
+} from "../../components/cards/CardActions";
 import { ItemDetailModal } from "../../components/ItemDetailModal";
 import { StatusBar } from "../../components/StatusBar";
+import { EmptyState } from "../../components/ui/EmptyState";
+import {
+  inViewport,
+  morph,
+  nameElement,
+  nameVisibleItems,
+  whenImageReady,
+} from "../../components/ui/motion";
+import { button } from "../../components/ui/styles";
 import { LibraryCanvas } from "../../components/views/VirtualViews";
 import { useCapture } from "../../hooks/useCapture";
 import { useSearch } from "../../hooks/useSearch";
@@ -27,56 +42,87 @@ import { snapshotDataTransfer } from "../../lib/drop";
 import { TYPE_LABELS } from "../../lib/labels";
 import {
   countItems,
-  defaultLayoutFor,
   emptyCounts,
   filterAndSort,
+  matchesQuery,
   type LibraryView,
   type SortOrder,
 } from "../../lib/library";
 import { clickSelect, EMPTY_SELECTION, pruneSelection, type Selection } from "../../lib/selection";
-import type { CategoryLayout, ItemType, SavedItem, UserCategory } from "../../types/vault";
+import { ITEM_TYPES, type ItemType, type SavedItem, type UserCategory } from "../../types/vault";
 
 const viewKey = (v: LibraryView) => `${v.kind}:${v.id}`;
 
-type Page = "library" | "settings";
-const pageFromHash = (): Page => (location.hash === "#settings" ? "settings" : "library");
+type Page = "library" | "settings" | "categories";
+const pageFromHash = (): Page =>
+  location.hash === "#settings"
+    ? "settings"
+    : location.hash === "#categories"
+      ? "categories"
+      : "library";
 const NO_CATEGORIES: UserCategory[] = [];
 
 /** Item drags (cards) are internal moves, not new captures. */
 const isExternalDrag = (e: DragEvent) =>
   !e.dataTransfer.types.some((t) => t === ITEM_DRAG_TYPE || t.startsWith("application/x-extdrop"));
 
-function emptyMessage(view: LibraryView, filtered: boolean): string {
-  if (filtered) return "No items match these filters.";
+/** The thumbnail of a card, the element the viewer grows from and shrinks back into. */
+const cardHero = (id: string) =>
+  document.querySelector<HTMLImageElement>(`[data-item-id="${CSS.escape(id)}"] img[data-hero]`);
+const viewerHero = () => document.querySelector<HTMLImageElement>("[role=dialog] img[data-hero]");
+
+function emptyMessage(view: LibraryView, shown?: ItemType): { title: string; body: string } {
+  if (shown) return { title: "No matches", body: `No ${TYPE_LABELS[shown].toLowerCase()} here.` };
   if (view.kind === "category")
-    return "Nothing here yet. Drag items onto this category in the sidebar, or drop content here.";
+    return {
+      title: "Nothing here yet",
+      body: "Drop content here, or drag cards onto this collection on the Collections page.",
+    };
   switch (view.id) {
     case "all":
-      return "Nothing saved yet. Drag something from any page onto the dock, or drop it here.";
+      return {
+        title: "Your library is empty",
+        body: "Nothing saved yet. Drag something from any page onto the dock, or drop it here.",
+      };
     case "inbox":
-      return "Inbox zero: every item is filed into a category.";
+      return { title: "Inbox zero", body: "Every item is in a collection." };
     case "pinned":
-      return "Pin items to keep them here.";
+      return { title: "No pins", body: "Pin items to keep them here." };
     case "trash":
-      return "Trash is empty.";
+      return { title: "Trash is empty", body: "Deleted items wait here before they are gone." };
     default:
-      return `No ${TYPE_LABELS[view.id].toLowerCase()} saved yet.`;
+      return {
+        title: `No ${TYPE_LABELS[view.id].toLowerCase()}`,
+        body: `No ${TYPE_LABELS[view.id].toLowerCase()} saved yet.`,
+      };
   }
+}
+
+function PageHeader({ icon, title, count }: { icon: ReactNode; title: string; count?: number }) {
+  return (
+    <header className="flex items-center gap-2.5 px-5 pt-4 pb-3">
+      <h2 className="flex items-center gap-2.5 text-[17px] font-semibold tracking-tight">
+        <span className="text-ink-3">{icon}</span>
+        {title}
+      </h2>
+      {count !== undefined && <span className="text-sm text-ink-3 tabular-nums">{count}</span>}
+    </header>
+  );
 }
 
 export function App() {
   const [view, setView] = useState<LibraryView>({ kind: "smart", id: "all" });
   const [types, setTypes] = useState<ItemType[]>([]);
   const [sort, setSort] = useState<SortOrder>("newest");
-  const [layouts, setLayouts] = useState<Record<string, CategoryLayout>>({});
   const [openId, setOpenId] = useState<string | null>(null);
   const [categoryModal, setCategoryModal] = useState<{ category?: UserCategory } | null>(null);
   const [dropping, setDropping] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { status, show, capture, undo, dismiss } = useCapture();
   const [settings, updateSettings] = useSettings();
 
-  // `#settings` routes to the Settings page (the Side Panel gear links there).
+  // `#settings` and `#categories` route to their pages (the Side Panel gear links to settings).
   const [page, setPage] = useState<Page>(pageFromHash);
   useEffect(() => {
     const onHash = () => setPage(pageFromHash());
@@ -97,12 +143,28 @@ export function App() {
     () => allItems && filterAndSort(allItems, { view, types, sort }, rank),
     [allItems, view, types, sort, rank],
   );
+  /** Items per type in this view (and search) before the type chips apply. */
+  const typeCounts = useMemo(() => {
+    const out = Object.fromEntries(ITEM_TYPES.map((t) => [t, 0])) as Record<ItemType, number>;
+    for (const item of allItems ?? []) {
+      if ((!rank || rank.has(item.id)) && matchesQuery(item, { view, types: [], sort }))
+        out[item.type]++;
+    }
+    return out;
+  }, [allItems, view, rank, sort]);
+  const editing = categoryModal?.category?.id;
+  const previews = useMemo(
+    () =>
+      (page === "categories" || editing) && allItems
+        ? folderPreviews(allItems)
+        : new Map<string, string[]>(),
+    [page, editing, allItems],
+  );
   const searching = rank !== undefined;
   /** A view or type chips hide some search hits. */
   const narrowed = !(view.kind === "smart" && view.id === "all") || types.length > 0;
 
   const category = view.kind === "category" ? categories.find((c) => c.id === view.id) : undefined;
-  const layout = layouts[key] ?? defaultLayoutFor(view, category?.defaultLayout);
 
   const [rawSelection, setSelection] = useState<Selection>(EMPTY_SELECTION);
   const order = useMemo(() => items?.map((i) => i.id) ?? [], [items]);
@@ -133,19 +195,77 @@ export function App() {
     return () => document.removeEventListener("keydown", onKey);
   }, [selection, order, clearSelection, selectAll]);
 
-  const selectView = useCallback((next: LibraryView) => {
-    setView(next);
-    setTypes([]);
-    setSelection(EMPTY_SELECTION);
-    if (location.hash) history.pushState(null, "", location.pathname);
-    setPage("library");
-    scrollRef.current?.scrollTo({ top: 0 });
+  const goTo = useCallback((next: Page) => {
+    if (next === "library") {
+      if (location.hash) history.pushState(null, "", location.pathname);
+      setPage("library");
+    } else location.hash = next;
   }, []);
+
+  /** The type filter lives in the sidebar and carries across views unless `nextTypes` replaces it. */
+  const selectView = useCallback(
+    (next: LibraryView, nextTypes?: ItemType[]) => {
+      setView(next);
+      if (nextTypes) setTypes(nextTypes);
+      setSelection(EMPTY_SELECTION);
+      goTo("library");
+      scrollRef.current?.scrollTo({ top: 0 });
+      setScrolled(false);
+    },
+    [goTo],
+  );
+
+  /** Filters narrow the library, so changing one from another page returns to it. */
+  const changeTypes = useCallback(
+    (next: ItemType[]) => {
+      setTypes(next);
+      goTo("library");
+      scrollRef.current?.scrollTo({ top: 0 });
+    },
+    [goTo],
+  );
+
+  /** Every on-screen card moves to its place in the new order. */
+  const changeSort = (next: SortOrder) => {
+    if (next === sort) return;
+    morph(() => setSort(next), {
+      before: () => nameVisibleItems(scrollRef.current),
+      after: () => nameVisibleItems(scrollRef.current),
+    });
+  };
+
+  /** Images grow from their card into the viewer; other types open in place. */
+  const openItem = useCallback((item: SavedItem) => {
+    const from = item.type === "image" ? cardHero(item.id) : null;
+    if (!from) return setOpenId(item.id);
+    morph(() => setOpenId(item.id), {
+      before: () => nameElement(from, "hero"),
+      after: async () => {
+        from.style.viewTransitionName = "";
+        nameElement(await whenImageReady(viewerHero), "hero");
+      },
+    });
+  }, []);
+
+  /** The viewer shrinks back into the card it came from, when that card is on screen. */
+  const closeItem = useCallback(
+    ({ instant = false }: { instant?: boolean } = {}) => {
+      const id = openId;
+      const from = viewerHero();
+      const to = id ? cardHero(id) : null;
+      if (instant || !from || !to || !inViewport(to, scrollRef.current)) return setOpenId(null);
+      morph(() => setOpenId(null), {
+        before: () => nameElement(from, "hero"),
+        after: () => nameElement(cardHero(id!), "hero"),
+      });
+    },
+    [openId],
+  );
 
   const ctx = useMemo<CardContext>(
     () => ({
       categories,
-      onOpen: (item: SavedItem) => setOpenId(item.id),
+      onOpen: openItem,
       notify: show,
       selection: {
         active: selection.ids.size > 0,
@@ -154,30 +274,29 @@ export function App() {
         dragIds: (item) => (selection.ids.has(item.id) ? [...selection.ids] : [item.id]),
       },
     }),
-    [categories, show, selection, order],
+    [categories, openItem, show, selection, order],
   );
 
   const captureInto = (e: DragEvent, categoryId?: string) => {
-    void capture(snapshotDataTransfer(e.dataTransfer), "sidepanel", categoryId);
+    void capture(snapshotDataTransfer(e.dataTransfer), "sidepanel", categoryId || undefined);
   };
 
+  const SmartIcon = SMART_ICONS[view.kind === "smart" ? view.id : "all"];
   const title =
     view.kind === "category" ? (
       <>
-        <span>{category?.icon}</span>
+        {category && <CategoryGlyph category={category} size="md" />}
         <span className="truncate">{category?.name}</span>
       </>
     ) : (
-      (() => {
-        const Icon = smartIcon(view.id);
-        return (
-          <>
-            <Icon size={18} className="text-neutral-500" />
-            {smartLabel(view.id)}
-          </>
-        );
-      })()
+      <>
+        <SmartIcon size={18} className="text-ink-3" />
+        {smartLabel(view.id)}
+      </>
     );
+
+  const empty = emptyMessage(view, types[0]);
+  const inTrash = view.kind === "smart" && view.id === "trash";
 
   return (
     <div className="flex h-full">
@@ -185,148 +304,176 @@ export function App() {
         view={page === "library" ? view : null}
         onView={selectView}
         counts={counts}
-        categories={categories}
-        hiddenTypes={settings.hiddenTypes}
-        settingsOpen={page === "settings"}
-        onSettings={() => {
-          location.hash = "settings";
-        }}
-        onNewCategory={() => setCategoryModal({})}
-        onEditCategory={(c) => setCategoryModal({ category: c })}
+        page={page}
+        onSettings={() => goTo("settings")}
+        onCategories={() => goTo("categories")}
+        collections={categories}
         onCaptureInto={captureInto}
         notify={show}
       />
 
-      {page === "settings" ? (
-        <main className="flex min-w-0 flex-1 flex-col">
-          <header className="flex items-center gap-2 border-b border-neutral-200 px-5 py-4 dark:border-neutral-800">
-            <SettingsIcon size={18} className="text-neutral-500" />
-            <h2 className="text-lg font-semibold tracking-tight">Settings</h2>
-          </header>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <SettingsPage settings={settings} onChange={updateSettings} notify={show} />
-          </div>
-        </main>
-      ) : (
-        <main className="flex min-w-0 flex-1 flex-col">
-          <TopBar
-            hiddenTypes={settings.hiddenTypes}
-            view={view}
-            title={title}
-            count={items?.length}
-            search={search}
-            onSearch={(q) => {
-              setSearch(q);
-              scrollRef.current?.scrollTo({ top: 0 });
-            }}
-            searching={searching}
-            types={types}
-            onTypes={setTypes}
-            sort={sort}
-            onSort={setSort}
-            layout={layout}
-            onLayout={(l) => setLayouts((all) => ({ ...all, [key]: l }))}
-            onEditCategory={category ? () => setCategoryModal({ category }) : undefined}
-            onEmptyTrash={
-              view.kind === "smart" && view.id === "trash"
-                ? async () => {
-                    const n = await emptyTrash(db);
-                    show({
-                      text: `Deleted ${n} item${n === 1 ? "" : "s"} permanently`,
-                      tone: "info",
-                    });
-                  }
-                : undefined
-            }
-          />
+      <main className="relative my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-[22px] bg-sheet shadow-raised">
+        {page === "settings" ? (
+          <>
+            <PageHeader icon={<SettingsIcon size={18} />} title="Settings" />
+            <div key="settings" className="min-h-0 flex-1 animate-fade overflow-y-auto">
+              <SettingsPage settings={settings} onChange={updateSettings} notify={show} />
+            </div>
+          </>
+        ) : page === "categories" ? (
+          <>
+            <PageHeader icon={<CategoriesIcon size={18} />} title="Collections" />
+            <div key="categories" className="min-h-0 flex-1 overflow-y-auto">
+              <CategoriesPage
+                categories={categories}
+                counts={counts}
+                previews={previews}
+                onView={selectView}
+                onNewCategory={() => setCategoryModal({})}
+                onCaptureInto={captureInto}
+                notify={show}
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            <TopBar
+              title={title}
+              count={items?.length}
+              search={search}
+              onSearch={(q) => {
+                setSearch(q);
+                scrollRef.current?.scrollTo({ top: 0 });
+              }}
+              searching={searching}
+              types={types}
+              onTypes={changeTypes}
+              offered={ITEM_TYPES.filter(
+                (t) => !settings.hiddenTypes.includes(t) || types.includes(t),
+              )}
+              typeCounts={typeCounts}
+              sort={sort}
+              onSort={changeSort}
+              onEditCategory={category ? () => setCategoryModal({ category }) : undefined}
+              onEmptyTrash={
+                inTrash
+                  ? async () => {
+                      const n = await emptyTrash(db);
+                      show({
+                        text: `Deleted ${n} item${n === 1 ? "" : "s"} permanently`,
+                        tone: "info",
+                      });
+                    }
+                  : undefined
+              }
+              scrolled={scrolled}
+            />
 
-          <div
-            ref={scrollRef}
-            className={`relative min-h-0 flex-1 overflow-y-auto ${selectedItems.length ? "pb-20" : ""}`}
-            onDragOver={(e) => {
-              if (!isExternalDrag(e)) return;
-              e.preventDefault();
-              e.dataTransfer.dropEffect = "copy";
-              if (!dropping) setDropping(true);
-            }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
-            }}
-            onDrop={(e) => {
-              if (!isExternalDrag(e)) return;
-              e.preventDefault();
-              setDropping(false);
-              captureInto(e, category?.id);
-            }}
-          >
-            {items === undefined ? null : items.length === 0 && searching ? (
-              <div className="flex flex-col items-center gap-2 px-6 py-24 text-center text-sm text-neutral-500">
-                <SearchX size={28} className="opacity-50" />
-                <p>
-                  No items match “{search.trim()}”{narrowed ? " in this view" : ""}.
-                </p>
-                {narrowed ? (
-                  <button
-                    type="button"
-                    onClick={() => selectView({ kind: "smart", id: "all" })}
-                    className="rounded-md px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
-                  >
-                    Search all items
-                  </button>
+            <div
+              ref={scrollRef}
+              className={`relative min-h-0 flex-1 overflow-y-auto ${selectedItems.length ? "pb-24" : ""}`}
+              onScroll={(e) => {
+                const next = e.currentTarget.scrollTop > 2;
+                if (next !== scrolled) setScrolled(next);
+              }}
+              onDragOver={(e) => {
+                if (!isExternalDrag(e)) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "copy";
+                if (!dropping) setDropping(true);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+              }}
+              onDrop={(e) => {
+                if (!isExternalDrag(e)) return;
+                e.preventDefault();
+                setDropping(false);
+                captureInto(e, category?.id);
+              }}
+            >
+              <div key={key} className="animate-fade">
+                {items === undefined ? null : items.length === 0 && searching ? (
+                  <EmptyState icon={SearchX} title="No results">
+                    <p>
+                      No items match “{search.trim()}”{narrowed ? " in this view" : ""}.
+                    </p>
+                    {narrowed ? (
+                      <button
+                        type="button"
+                        onClick={() => selectView({ kind: "smart", id: "all" }, [])}
+                        className={`${button("secondary", "sm")} mt-2`}
+                      >
+                        Search all items
+                      </button>
+                    ) : (
+                      <p className="text-xs text-ink-3">Try fewer or shorter words.</p>
+                    )}
+                  </EmptyState>
+                ) : items.length === 0 ? (
+                  <EmptyState icon={inTrash ? SmartIcon : FileText} title={empty.title}>
+                    <p>{empty.body}</p>
+                    {types.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => changeTypes([])}
+                        className={`${button("secondary", "sm")} mt-2`}
+                      >
+                        Show everything
+                      </button>
+                    )}
+                  </EmptyState>
                 ) : (
-                  <p className="text-xs">Try fewer or shorter words.</p>
+                  <LibraryCanvas layout="masonry" items={items} scrollRef={scrollRef} ctx={ctx} />
                 )}
               </div>
-            ) : items.length === 0 ? (
-              <div className="flex flex-col items-center gap-2 px-6 py-24 text-center text-sm text-neutral-500">
-                <FileText size={28} className="opacity-50" />
-                {emptyMessage(view, types.length > 0)}
-              </div>
-            ) : (
-              <LibraryCanvas
-                key={`${key}:${layout}`}
-                layout={layout}
-                items={items}
-                scrollRef={scrollRef}
-                ctx={ctx}
-              />
-            )}
+            </div>
+
             {dropping && (
-              <div className="pointer-events-none fixed inset-0 left-60 z-20 m-4 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-blue-500 bg-blue-50/80 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
-                <Upload size={24} />
-                <p className="text-sm font-medium">
+              <div className="pointer-events-none absolute inset-2 z-30 flex animate-fade flex-col items-center justify-center gap-3 rounded-[18px] border-2 border-dashed border-ink/20 bg-sheet/85 backdrop-blur-sm">
+                <span className="flex size-14 items-center justify-center rounded-2xl bg-ink text-on-ink shadow-float">
+                  <Upload size={22} />
+                </span>
+                <p className="flex items-center gap-2 text-sm font-medium">
+                  {category && <CategoryGlyph category={category} />}
                   Drop to save{category ? ` into ${category.name}` : ""}
                 </p>
               </div>
             )}
+          </>
+        )}
+
+        {page === "library" && selectedItems.length > 0 && (
+          <div className="absolute bottom-4 left-1/2 z-40 max-w-[calc(100%-2rem)] -translate-x-1/2">
+            <BulkBar
+              selected={selectedItems}
+              total={order.length}
+              categories={categories}
+              currentCategory={category}
+              inTrash={inTrash}
+              onSelectAll={selectAll}
+              onClear={clearSelection}
+              notify={show}
+            />
           </div>
-        </main>
-      )}
+        )}
 
-      {page === "library" && selectedItems.length > 0 && (
-        <div className="fixed bottom-4 left-[calc(50%+7.5rem)] z-40 max-w-[calc(100%-16rem)] -translate-x-1/2">
-          <BulkBar
-            selected={selectedItems}
-            total={order.length}
-            categories={categories}
-            currentCategory={category}
-            inTrash={view.kind === "smart" && view.id === "trash"}
-            onSelectAll={selectAll}
-            onClear={clearSelection}
-            notify={show}
-          />
-        </div>
-      )}
-
-      {status && (
-        <div
-          className={`fixed left-[calc(50%+7.5rem)] z-[60] w-[min(28rem,calc(100%-17rem))] -translate-x-1/2 ${
-            selectedItems.length ? "bottom-20" : "bottom-4"
-          }`}
-        >
-          <StatusBar status={status} onUndo={(id) => void undo(id)} onDismiss={dismiss} />
-        </div>
-      )}
+        {status && (
+          // Feedback never covers controls: with a dialog open it moves to the top edge
+          // (over the viewer's media area, beside its detail panel).
+          <div
+            className={`z-[60] w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 transition-[bottom] duration-300 ease-out-soft ${
+              openId
+                ? "fixed top-4 left-[calc((100%-368px)/2)]"
+                : categoryModal
+                  ? "fixed top-4 left-1/2"
+                  : `absolute left-1/2 ${page === "library" && selectedItems.length ? "bottom-20" : "bottom-4"}`
+            }`}
+          >
+            <StatusBar status={status} onUndo={(id) => void undo(id)} onDismiss={dismiss} />
+          </div>
+        )}
+      </main>
 
       {openId && items && (
         <ItemDetailModal
@@ -334,7 +481,7 @@ export function App() {
           siblings={items}
           categories={categories}
           onNavigate={(item) => setOpenId(item.id)}
-          onClose={() => setOpenId(null)}
+          onClose={closeItem}
           notify={show}
         />
       )}
@@ -342,6 +489,8 @@ export function App() {
       {categoryModal && (
         <CategoryModal
           category={categoryModal.category}
+          itemCount={editing ? counts.categories[editing] : 0}
+          thumbs={editing ? previews.get(editing) : undefined}
           categories={categories}
           onClose={() => setCategoryModal(null)}
           onDeleted={(id) => {

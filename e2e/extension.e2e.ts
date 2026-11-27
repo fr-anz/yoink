@@ -113,6 +113,7 @@ async function dockOpensFor(source: Locator, screenshot?: string): Promise<boole
 }
 
 const byTitle = (items: SavedItem[], title: string) => items.filter((i) => i.title === title);
+const redCollections = async () => byTitle((await vault()).items, "Red square")[0]?.categoryIds;
 
 /** Poll a condition (Bun's expect has no `poll`). */
 async function expectEventually(check: () => boolean, timeout = 10_000): Promise<void> {
@@ -300,6 +301,14 @@ describe("dock conflict prevention", () => {
   });
 });
 
+/** Picks one type (or "Everything") from a page's Show dropdown; the menu closes on pick. */
+async function pickType(panel: Page, name: string) {
+  await panel.getByRole("button", { name: /^Show: / }).click();
+  const menu = panel.getByRole("menu", { name: "Show" });
+  await menu.getByRole("menuitemradio", { name: new RegExp(`^${name}`) }).click();
+  await menu.waitFor({ state: "detached" });
+}
+
 describe("side panel", () => {
   let panel: Page;
 
@@ -309,22 +318,36 @@ describe("side panel", () => {
     await panel.setViewportSize({ width: 380, height: 900 });
   });
 
-  test("lists saved items newest first and filters by type", async () => {
+  test("lists saved items newest first and filters by one type from a dropdown", async () => {
     await panel.getByText("Bun on GitHub").waitFor();
     const titles = await panel.locator("main article p:first-child").allTextContents();
     // The link was dropped after the post, so it is listed first.
     expect(titles.indexOf("Bun on GitHub")).toBeLessThan(titles.indexOf("jack's first tweet"));
+    const listed = () => panel.locator("main article p:first-child").allTextContents();
+    await panel.getByRole("button", { name: "Show: Everything" }).waitFor();
 
-    await panel.getByRole("button", { name: "Posts", exact: true }).click();
+    await pickType(panel, "Posts");
     await panel.getByText("Bun on GitHub").waitFor({ state: "detached" });
-    expect(await panel.locator("main article p:first-child").allTextContents()).toEqual([
-      "jack's first tweet",
-    ]);
-    await panel.getByRole("button", { name: "All", exact: true }).click();
+    expect(await listed()).toEqual(["jack's first tweet"]);
+    // The trigger names the pick; picking another type replaces it.
+    await panel.getByRole("button", { name: "Show: Posts" }).click();
+    const menu = panel.getByRole("menu", { name: "Show" });
+    expect(await menu.getByRole("menuitemradio", { checked: true }).textContent()).toContain(
+      "Posts",
+    );
+    await panel.screenshot({ path: `${ARTIFACTS}/sidepanel-types.png` });
+    await panel.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+    await pickType(panel, "Links");
+    await panel.getByText("jack's first tweet").waitFor({ state: "detached" });
+    expect(await listed()).toEqual(["Bun on GitHub"]);
+
+    await pickType(panel, "Everything");
+    await panel.getByText("jack's first tweet").waitFor();
     await panel.screenshot({ path: `${ARTIFACTS}/sidepanel.png` });
   });
 
-  test("search tolerates typos and composes with the type pills", async () => {
+  test("search tolerates typos and composes with the type filter", async () => {
     const search = panel.getByRole("searchbox", { name: "Search library" });
     await search.fill("githb");
     await panel.getByText("jack's first tweet").waitFor({ state: "detached" });
@@ -332,7 +355,7 @@ describe("side panel", () => {
       "Bun on GitHub",
     ]);
 
-    await panel.getByRole("button", { name: "Posts", exact: true }).click();
+    await pickType(panel, "Posts");
     await panel.getByText("No items match “githb” here.").waitFor();
     await panel.getByRole("button", { name: "Search all items" }).click();
     await panel.getByText("Bun on GitHub").waitFor();
@@ -392,7 +415,7 @@ describe("side panel", () => {
     await ctx.setOffline(true);
     try {
       await panel.reload();
-      await panel.getByRole("button", { name: "Images", exact: true }).click();
+      await pickType(panel, "Images");
       const imgs = panel.locator("main img");
       await panel.waitForFunction(
         () => {
@@ -415,27 +438,76 @@ describe("dashboard, categories and rules", () => {
   let categoryId: string;
   const nav = (name: RegExp) =>
     dash.getByRole("navigation", { name: "Library" }).getByRole("button", { name });
+  const articles = () => dash.locator("main article").count();
 
   beforeAll(async () => {
     dash = await ctx.newPage();
     await dash.goto(`chrome-extension://${extensionId}/dashboard.html`);
   });
 
-  test("renders saved items with smart-view counts and type chips", async () => {
+  test("the Show menu in the top bar picks one type and narrows the open view", async () => {
     await dash.getByRole("article", { name: "Red square" }).waitFor();
-    await nav(/^Posts/).click();
+    // Types live in the top bar, not the sidebar.
+    expect(await nav(/^Posts/).count()).toBe(0);
+    await dash.getByRole("button", { name: "Show: Everything" }).waitFor();
+
+    await pickType(dash, "Posts");
     await dash.getByRole("article", { name: "jack's first tweet" }).waitFor();
-    expect(await dash.getByRole("article").count()).toBe(1);
+    expect(await articles()).toBe(1);
+    await pickType(dash, "Links"); // replaces Posts
+    await dash.getByRole("article", { name: "jack's first tweet" }).waitFor({ state: "detached" });
+    expect(await articles()).toBe(1);
+    await dash.getByRole("button", { name: "Show: Links" }).waitFor();
+
+    // The filter carries across views; an empty result offers the way back.
+    await pickType(dash, "Images");
+    await nav(/^Pinned/).click();
+    await dash.getByRole("button", { name: "Show: Images" }).waitFor();
+    await dash.getByRole("main").getByRole("button", { name: "Show everything" }).click();
+    await dash.getByRole("button", { name: "Show: Everything" }).waitFor();
     await nav(/^All/).click();
-    await dash.getByRole("button", { name: "Links", exact: true }).click(); // type chip
     await dash.getByRole("article", { name: "Bun on GitHub" }).waitFor();
-    expect(await dash.getByRole("article").count()).toBe(1);
-    await dash.getByRole("button", { name: "Clear", exact: true }).click();
     await dash.screenshot({ path: `${ARTIFACTS}/dashboard.png` });
   });
 
+  test("masonry packs every column without gaps after re-sorting", async () => {
+    /** Vertical space between consecutive cards in each column, in px. */
+    const columnGaps = () =>
+      dash.locator("main [data-index]").evaluateAll((els) => {
+        const lanes = new Map<number, Array<{ top: number; bottom: number }>>();
+        for (const el of els) {
+          const r = el.getBoundingClientRect();
+          const lane = Math.round(r.left);
+          lanes.set(lane, [...(lanes.get(lane) ?? []), { top: r.top, bottom: r.bottom }]);
+        }
+        return [...lanes.values()].flatMap((cards) => {
+          const sorted = cards.toSorted((a, b) => a.top - b.top);
+          return sorted.slice(1).map((c, i) => Math.round(c.top - sorted[i]!.bottom));
+        });
+      });
+    /** Gaps once they settle at the 14px gutter (or the last reading after ~4s). */
+    const settledGaps = async (tries = 40): Promise<number[]> => {
+      await dash.waitForTimeout(100);
+      const gaps = await columnGaps();
+      return (gaps.length && gaps.every((g) => g === 14)) || tries <= 0
+        ? gaps
+        : settledGaps(tries - 1);
+    };
+    const checkAfterSort = async (order: string) => {
+      await dash.getByLabel("Sort").selectOption(order);
+      const gaps = await settledGaps();
+      expect({ order, gaps }).toEqual({ order, gaps: gaps.map(() => 14) });
+    };
+    await nav(/^All/).click();
+    await dash.getByRole("article", { name: "Red square" }).waitFor();
+    await checkAfterSort("oldest");
+    await checkAfterSort("title");
+    await checkAfterSort("newest");
+  });
+
   test("new pinned category with a rule retroactively files matching items", async () => {
-    await dash.getByRole("button", { name: "New Category", exact: true }).click();
+    await nav(/^Collections/).click();
+    await dash.getByRole("button", { name: "New collection" }).click();
     await dash.getByPlaceholder("e.g. UI Inspo").fill("Design Inspo");
     await dash.getByLabel("Pin to drop dock").check();
     await dash.getByLabel("Auto-filter rules").check();
@@ -474,6 +546,261 @@ describe("dashboard, categories and rules", () => {
     await dash.getByText("Saved to Links · Design Inspo").waitFor();
   });
 
+  test("the sidebar lists collections; dragging a card onto one moves it", async () => {
+    const list = dash.getByRole("list", { name: "Collections" });
+    const row = (name: string) => list.getByRole("button", { name: new RegExp(`^${name}`) });
+    const overview = nav(/^Collections/);
+    await row("Design Inspo").click();
+    await dash.getByRole("article", { name: "Red square" }).waitFor();
+    expect(await dash.locator("main h2").textContent()).toContain("Design Inspo");
+    // Inside a collection its own row is where you are, not the overview.
+    expect(await row("Design Inspo").getAttribute("aria-current")).toBe("page");
+    expect(await overview.getAttribute("aria-current")).toBeNull();
+    await pickType(dash, "Links");
+    await dash.getByRole("article", { name: "Red square" }).waitFor({ state: "detached" });
+    expect(await articles()).toBe(2);
+    await pickType(dash, "Everything");
+
+    // Folders reorder on the Collections page by dragging one beside another.
+    await overview.click();
+    // The page follows the URL hash, which updates a moment after the click.
+    await dash.getByRole("heading", { name: "Collections" }).waitFor();
+    expect(await overview.getAttribute("aria-current")).toBe("page");
+    const folders = dash.getByRole("main").getByRole("button", { name: /Design Inspo/ });
+    await dash.getByRole("button", { name: "New collection" }).click();
+    await dash.getByPlaceholder("e.g. UI Inspo").fill("Reading");
+    await dash.getByRole("button", { name: "Create", exact: true }).click();
+    const names = () =>
+      dash.getByRole("main").locator("button span.font-semibold").allTextContents();
+    const reading = dash.getByRole("main").getByRole("button", { name: /Reading/ });
+    await reading.waitFor();
+    expect(await names()).toEqual(["Inbox", "Design Inspo", "Reading"]);
+    await reading.dragTo(folders, { targetPosition: { x: 12, y: 60 } });
+    await dash.waitForTimeout(300);
+    expect(await names()).toEqual(["Inbox", "Reading", "Design Inspo"]);
+    // The sidebar list follows the same order.
+    expect(await list.getByRole("button").allTextContents()).toEqual([
+      expect.stringContaining("Reading"),
+      expect.stringContaining("Design Inspo"),
+    ]);
+
+    // Dragging a card from one collection onto another in the sidebar moves it.
+    const red = dash.getByRole("main").getByRole("article", { name: "Red square" });
+    await row("Design Inspo").click();
+    await red.dragTo(row("Reading"));
+    await dash.getByText("Moved to Reading").waitFor();
+    await red.waitFor({ state: "detached" }); // it left the collection you are in
+    // Moved, not copied: it is in exactly one collection now, and not the old one.
+    const moved = (await redCollections())!;
+    expect(moved).toHaveLength(1);
+    expect(moved).not.toContain(categoryId);
+    await dash.screenshot({ path: `${ARTIFACTS}/dashboard-folders.png` });
+
+    // ...and back, so later tests find it where they expect.
+    await row("Reading").click();
+    await red.dragTo(row("Design Inspo"));
+    await dash.getByText("Moved to Design Inspo").waitFor();
+    expect(await redCollections()).toEqual([categoryId]);
+  });
+
+  test("side panel: the collection is a picker like Show", async () => {
+    const panel = await ctx.newPage();
+    await panel.setViewportSize({ width: 380, height: 900 });
+    await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+    const picker = (name: string) => panel.getByRole("button", { name: `Collection: ${name}` });
+    const menu = panel.getByRole("menu", { name: "Collections" });
+    await panel.getByText("Bun on GitHub").waitFor();
+    expect(await picker("All").getAttribute("aria-expanded")).toBe("false");
+
+    await picker("All").click();
+    const options = await menu.getByRole("menuitemradio").allTextContents();
+    expect(options[0]).toContain("All");
+    expect(options.some((o) => o.includes("Design Inspo"))).toBe(true);
+    expect(await menu.getByRole("menuitemradio", { checked: true }).textContent()).toContain("All");
+    await panel.screenshot({ path: `${ARTIFACTS}/sidepanel-folders.png` });
+    await menu.getByRole("menuitemradio", { name: /^Design Inspo/ }).click();
+    await menu.waitFor({ state: "detached" }); // picking closes it, like Show
+    await panel.getByText("jack's first tweet").waitFor({ state: "detached" });
+    await picker("Design Inspo").waitFor();
+
+    // It composes with Show, and Escape closes it without changing anything.
+    await pickType(panel, "Images");
+    await panel.getByText("Bun on GitHub").waitFor({ state: "detached" });
+    expect(await panel.locator("main article").count()).toBe(1);
+    await picker("Design Inspo").click();
+    await panel.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+    await picker("Design Inspo").waitFor();
+    await panel.close();
+  });
+
+  test("side panel cards: a short actions tray, menus on top, rename in place", async () => {
+    const panel = await ctx.newPage();
+    await panel.setViewportSize({ width: 380, height: 900 });
+    await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+    const row = (name: string) => panel.getByRole("main").getByRole("article", { name });
+    const bun = row("Bun on GitHub");
+    await bun.hover();
+
+    // Two direct actions and More; nothing else crowds the row.
+    const tray = bun.locator("[data-actions] button");
+    expect(await tray.evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")))).toEqual([
+      "Add to collection",
+      "Pin",
+      "More actions",
+    ]);
+
+    // The collection menu draws above the rows below it (it used to sit under the next
+    // row): a real click on an option reaches it, and it can be toggled back.
+    await bun.getByRole("button", { name: "Add to collection" }).click();
+    const collections = panel.getByRole("menu", { name: "Collections" });
+    await collections.getByRole("menuitemcheckbox", { name: /Reading/ }).click();
+    await panel.getByText("Added to Reading").waitFor();
+    await collections.getByRole("menuitemcheckbox", { name: /Reading/ }).click();
+    await panel.getByText("Removed from Reading").waitFor();
+    await panel.keyboard.press("Escape");
+    await collections.waitFor({ state: "detached" });
+    await panel.screenshot({ path: `${ARTIFACTS}/sidepanel-actions.png` });
+
+    // Rename from More: the field opens on the title with it selected.
+    await bun.hover();
+    await bun.getByRole("button", { name: "More actions" }).click();
+    await panel
+      .getByRole("menu", { name: "More actions" })
+      .getByRole("menuitem", { name: "Rename" })
+      .click();
+    const field = panel.getByRole("textbox", { name: "Rename Bun on GitHub" });
+    await field.waitFor();
+    expect(
+      await field.evaluate((el: HTMLInputElement) => el.selectionEnd! - el.selectionStart!),
+    ).toBe("Bun on GitHub".length);
+    await panel.keyboard.type("Bun runtime");
+    await panel.keyboard.press("Enter");
+    await row("Bun runtime").waitFor();
+    expect(byTitle((await vault()).items, "Bun runtime")).toHaveLength(1);
+
+    // F2 on a focused card renames too; Escape leaves the title as it was.
+    await row("Bun runtime").focus();
+    await panel.keyboard.press("F2");
+    await panel.keyboard.type("Never saved");
+    await panel.keyboard.press("Escape");
+    await row("Bun runtime").waitFor();
+    await row("Bun runtime").focus();
+    await panel.keyboard.press("F2");
+    await panel.keyboard.type("Bun on GitHub");
+    await panel.keyboard.press("Enter");
+    await row("Bun on GitHub").waitFor();
+    expect(byTitle((await vault()).items, "Never saved")).toHaveLength(0);
+    await panel.close();
+  });
+
+  test("pressing a card's buttons never bounces the card", async () => {
+    await nav(/^All/).click();
+    const card = dash.getByRole("main").getByRole("article", { name: "Bun on GitHub" });
+    const top = async () => Math.round((await card.boundingBox())!.y);
+    await card.hover();
+    await dash.waitForTimeout(300); // let the hover lift settle
+    const lifted = await top();
+
+    const more = (await card.getByRole("button", { name: "More actions" }).boundingBox())!;
+    await dash.mouse.move(more.x + more.width / 2, more.y + more.height / 2);
+    await dash.mouse.down();
+    await dash.waitForTimeout(150);
+    expect(await top()).toBe(lifted); // pressing a tray button does not press the card
+    await dash.mouse.up();
+
+    // With the menu open the pointer leaves the card for the menu; the card stays put.
+    const menu = dash.getByRole("menu", { name: "More actions" });
+    await menu.waitFor();
+    const box = (await menu.boundingBox())!;
+    await dash.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+    await dash.waitForTimeout(300);
+    expect(await top()).toBe(lifted);
+    await dash.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+  });
+
+  test("pinning and unpinning show up in the Dashboard and the Side Panel", async () => {
+    const panel = await ctx.newPage();
+    await panel.setViewportSize({ width: 380, height: 900 });
+    await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+    await nav(/^All/).click();
+    const title = "Bun on GitHub";
+    const card = (p: Page) => p.getByRole("main").getByRole("article", { name: title });
+    const badge = (p: Page) => card(p).getByLabel("Pinned", { exact: true });
+    const toggle = async (p: Page, name: "Pin" | "Unpin") => {
+      await card(p).hover();
+      await card(p).getByRole("button", { name, exact: true }).click({ timeout: 5000 });
+    };
+    const stored = async () => byTitle((await vault()).items, title)[0]?.isPinned;
+    await card(panel).waitFor({ timeout: 5000 });
+    await card(dash).waitFor({ timeout: 5000 });
+
+    // Dashboard → Side Panel
+    await toggle(dash, "Pin");
+    await badge(panel).waitFor({ timeout: 5000 });
+    expect(await stored()).toBe(true);
+    await toggle(dash, "Unpin");
+    await badge(panel).waitFor({ state: "detached", timeout: 5000 });
+    expect(await stored()).toBe(false);
+
+    // Side Panel → Dashboard, including the Pinned count in the sidebar
+    await toggle(panel, "Pin");
+    await badge(dash).waitFor({ timeout: 5000 });
+    const pinnedCount = async () => (await nav(/^Pinned/).textContent())?.replace("Pinned", "");
+    const withPin = await pinnedCount();
+    await toggle(panel, "Unpin");
+    await badge(dash).waitFor({ state: "detached", timeout: 5000 });
+    await badge(panel).waitFor({ state: "detached", timeout: 5000 });
+    expect(await stored()).toBe(false);
+    expect(await pinnedCount()).not.toBe(withPin);
+
+    // Once the pointer leaves, nothing of the pin action stays on screen: the clicked
+    // button keeps focus, which used to keep the whole actions tray visible.
+    const trayOpacity = (p: Page) =>
+      card(p)
+        .locator("[data-actions]")
+        .evaluate((el) => getComputedStyle(el).opacity);
+    await toggle(panel, "Pin");
+    await toggle(panel, "Unpin");
+    await panel.mouse.move(5, 5);
+    await panel.waitForTimeout(300);
+    expect(await trayOpacity(panel)).toBe("0");
+    expect(await badge(panel).count()).toBe(0);
+    await panel.screenshot({ path: `${ARTIFACTS}/sidepanel-unpinned.png` });
+    await panel.close();
+  });
+
+  test("pinned in the Dashboard, then unpinned in a Side Panel opened afterwards", async () => {
+    const title = "jack's first tweet";
+    const card = (p: Page) => p.getByRole("main").getByRole("article", { name: title });
+    const stored = async () => byTitle((await vault()).items, title)[0]?.isPinned;
+    await nav(/^All/).click();
+    await card(dash).hover();
+    await card(dash).getByRole("button", { name: "Pin", exact: true }).click();
+    await card(dash).getByLabel("Pinned", { exact: true }).waitFor({ timeout: 5000 });
+    expect(await stored()).toBe(true);
+
+    const panel = await ctx.newPage();
+    await panel.setViewportSize({ width: 380, height: 900 });
+    await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+    await card(panel).getByLabel("Pinned", { exact: true }).waitFor({ timeout: 5000 });
+    await card(panel).hover();
+    await card(panel).getByRole("button", { name: "Unpin", exact: true }).click({ timeout: 5000 });
+    await panel.waitForTimeout(500);
+    const state = {
+      stored: await stored(),
+      panelBadge: await card(panel).getByLabel("Pinned", { exact: true }).count(),
+      panelButton: await card(panel)
+        .getByRole("button", { name: /^(Pin|Unpin)$/ })
+        .getAttribute("aria-label"),
+      dashBadge: await card(dash).getByLabel("Pinned", { exact: true }).count(),
+    };
+    await panel.screenshot({ path: `${ARTIFACTS}/sidepanel-unpin-after-open.png` });
+    await panel.close();
+    expect(state).toEqual({ stored: false, panelBadge: 0, panelButton: "Pin", dashBadge: 0 });
+  });
+
   test("search finds a fresh capture and composes with views", async () => {
     await nav(/^All/).click();
     await dash.keyboard.press("/");
@@ -485,7 +812,7 @@ describe("dashboard, categories and rules", () => {
     expect(await dash.locator("main article").count()).toBeGreaterThanOrEqual(1);
     expect(await dash.getByLabel("Sort").inputValue()).toBe("relevance");
 
-    await nav(/^Posts/).click();
+    await pickType(dash, "Posts");
     await dash.getByText("No items match “playwright” in this view.").waitFor();
     await dash.getByRole("button", { name: "Search all items" }).click();
     await dash.locator("main article").first().waitFor();
@@ -496,7 +823,7 @@ describe("dashboard, categories and rules", () => {
   });
 
   test("bulk select: Shift+Click range, pin, trash, then select all and restore", async () => {
-    await nav(/^Images/).click();
+    await pickType(dash, "Images");
     const boxes = dash.getByRole("checkbox", { name: /^Select / });
     await dash.getByRole("article").first().hover();
     await boxes.first().click();
@@ -523,6 +850,7 @@ describe("dashboard, categories and rules", () => {
     await bar.waitFor({ state: "detached" });
     expect((await selected()).every((i) => i.deletedAt)).toBe(true);
 
+    await pickType(dash, "Everything");
     await nav(/^Trash/).click();
     await dash.locator("main h2").click(); // keyboard focus out of the search box
     await dash.keyboard.press("ControlOrMeta+a");
@@ -550,7 +878,12 @@ describe("dashboard, categories and rules", () => {
 
   test("deleting a category keeps its items", async () => {
     const before = (await vault()).items.length;
-    await dash.getByRole("button", { name: "Edit Design Inspo" }).click();
+    await nav(/^Collections/).click();
+    await dash
+      .getByRole("main")
+      .getByRole("button", { name: /Design Inspo/ })
+      .click();
+    await dash.getByRole("main").getByRole("button", { name: "Edit", exact: true }).click();
     await dash.getByRole("button", { name: "Delete", exact: true }).click();
     await dash.getByRole("button", { name: "Click again to delete" }).click();
     await dash.getByText("Deleted Design Inspo (items kept)").waitFor();
@@ -625,16 +958,24 @@ describe("settings, theme and backup", () => {
     expect((await getStoredSettings()).blocklist).toEqual([]);
   });
 
-  test("hiding a built-in type removes it from the sidebar", async () => {
-    const quotes = settings
-      .getByRole("navigation", { name: "Library" })
-      .getByRole("button", { name: /^Quotes/ });
-    await quotes.waitFor();
+  test("hiding a built-in type removes it from the Show menu", async () => {
+    const library = await ctx.newPage();
+    await library.goto(`chrome-extension://${extensionId}/dashboard.html`);
+    const quotes = async () => {
+      await library.getByRole("button", { name: /^Show: / }).click();
+      const menu = library.getByRole("menu", { name: "Show" });
+      const n = await menu.getByRole("menuitemradio", { name: /^Quotes/ }).count();
+      await library.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+      return n;
+    };
+    expect(await quotes()).toBe(1);
     await settings.getByRole("checkbox", { name: "Quotes" }).uncheck();
-    await quotes.waitFor({ state: "detached" });
     expect((await getStoredSettings()).hiddenTypes).toEqual(["quote"]);
+    await library.reload();
+    expect(await quotes()).toBe(0);
     await settings.getByRole("checkbox", { name: "Quotes" }).check();
-    await quotes.waitFor();
+    await library.close();
   });
 
   test("the Side Panel gear opens Settings in the Dashboard", async () => {
@@ -755,14 +1096,11 @@ describe("release hardening", () => {
     try {
       await dash.goto(`chrome-extension://${extensionId}/dashboard.html`);
       await dash.getByRole("article").first().waitFor();
-      // Views are visited one after another (each click re-renders the canvas).
-      const visit = async (navs: string[]): Promise<void> => {
-        const [nav, ...rest] = navs;
-        if (!nav) return;
-        await dash
-          .getByRole("navigation", { name: "Library" })
-          .getByRole("button", { name: new RegExp(`^${nav}`) })
-          .click();
+      // Types are shown one after another (each pick re-renders the canvas).
+      const visit = async (types: string[]): Promise<void> => {
+        const [type, ...rest] = types;
+        if (!type) return;
+        await pickType(dash, type);
         await dash.getByRole("article").first().waitFor();
         // Every image on the canvas (thumbnails, favicons, attachments) comes from a local blob.
         await dash.waitForFunction(

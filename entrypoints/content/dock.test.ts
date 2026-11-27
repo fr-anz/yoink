@@ -41,7 +41,7 @@ test("renders Quick Save plus pinned categories and follows settings live", asyn
   const slots = $$("[data-slot]");
   expect(slots.map((s) => s.dataset.slot)).toEqual(["quick", "c1", "c2"]);
   expect(slots[1]?.querySelector(".slot__icon")?.textContent).toBe("🎨");
-  expect(slots[1]?.style.borderColor).toBe("rgb(255, 0, 0)");
+  expect(slots[1]?.style.getPropertyValue("--slot-color")).toBe("rgb(255, 0, 0)");
   expect(slots[2]?.querySelector(".slot__label")?.textContent).toBe(
     '<img src=x onerror="alert(1)">',
   );
@@ -57,6 +57,7 @@ test("toasts show Undo for fresh saves and can be dismissed", () => {
   expect($(".toast")?.className).toBe("toast toast--ok");
   expect($(".toast__text")?.textContent).toBe("Saved to Images");
   expect($(".toast__action")?.textContent).toContain("Undo");
+  expect($(".toast__icon svg")).not.toBeNull();
 
   dock.pushToast({ status: "duplicate", item });
   expect($(".toast__text")?.textContent).toBe("Already saved in Images");

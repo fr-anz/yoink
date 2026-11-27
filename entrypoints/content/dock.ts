@@ -8,6 +8,7 @@ import { DEFAULT_SETTINGS, getSettings, isDomainBlocked, watchSettings } from ".
 import type { AppSettings, CapturePayload, CaptureResult } from "../../types/vault";
 
 const QUICK_SAVE = "quick";
+const TONE_ICONS = { ok: "check", info: "info", error: "alert" } as const;
 const TOAST_MS = 5000;
 /** `dragover` fires every few hundred ms during any drag; silence means it ended unseen. */
 const DRAG_IDLE_MS = 1500;
@@ -99,19 +100,21 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
         const slot = el("div", s.id === QUICK_SAVE ? "slot slot--primary" : "slot");
         slot.dataset.slot = s.id;
         slot.dataset.hover = "false";
-        if (s.color) slot.style.borderColor = s.color;
+        if (s.color) slot.style.setProperty("--slot-color", s.color);
         const iconEl = el("span", "slot__icon");
         if (s.id === QUICK_SAVE) iconEl.append(icon(doc, "sparkles", 20));
         else if (s.icon) iconEl.textContent = s.icon;
         else iconEl.append(icon(doc, "inbox", 18));
+        const text = el("span", "slot__text");
         const label = el("span", "slot__label");
         label.textContent = s.name;
-        slot.append(iconEl, label);
+        text.append(label);
         if (s.hint) {
           const hint = el("span", "slot__hint");
           hint.textContent = s.hint;
-          slot.append(hint);
+          text.append(hint);
         }
+        slot.append(iconEl, text);
         slot.addEventListener("drop", (e) => onDrop(e, s.id));
         return slot;
       }),
@@ -135,7 +138,13 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     const toast = el("div", `toast toast--${notice.tone}`);
     toast.setAttribute("role", "status");
     toast.setAttribute("aria-live", "polite");
-    if (notice.tone === "busy") toast.append(icon(doc, "loader", 16, "spin"));
+    const toneIcon = el("span", "toast__icon");
+    toneIcon.append(
+      notice.tone === "busy"
+        ? icon(doc, "loader", 16, "spin")
+        : icon(doc, TONE_ICONS[notice.tone], 16),
+    );
+    toast.append(toneIcon);
     const text = el("span", "toast__text");
     text.textContent = notice.text;
     toast.append(text);

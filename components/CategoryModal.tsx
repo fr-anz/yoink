@@ -1,7 +1,9 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { LayoutGrid, LayoutList, Plus, Rows3, Trash2, X } from "lucide-react";
+import { Plus, Trash2, X } from "./icons";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
+import { FolderTile } from "./FolderTile";
+import { button, field, selectField } from "./ui/styles";
 import { canPin, syncDockCategories } from "../lib/categories";
 import {
   addCategory,
@@ -21,7 +23,7 @@ import {
   type RuleCondition,
 } from "../lib/rules/engine";
 import { MAX_DOCK_CATEGORIES } from "../lib/settings";
-import type { AutoFilterRuleGroup, CategoryLayout, UserCategory } from "../types/vault";
+import type { AutoFilterRuleGroup, UserCategory } from "../types/vault";
 
 export const CATEGORY_COLORS = [
   "#2563eb",
@@ -35,12 +37,6 @@ export const CATEGORY_COLORS = [
   "#525252",
 ];
 const EMOJIS = ["📁", "🎨", "💡", "📚", "🧪", "🛠️", "⭐", "❤️", "🔖", "🎬", "🧵", "📰", "🏷️", "🚀"];
-
-const LAYOUTS: Array<{ id: CategoryLayout; label: string; Icon: typeof LayoutGrid }> = [
-  { id: "masonry", label: "Masonry", Icon: LayoutGrid },
-  { id: "grid", label: "Grid", Icon: Rows3 },
-  { id: "list", label: "List", Icon: LayoutList },
-];
 
 const FIELD_LABELS: Record<RuleCondition["field"], string> = {
   type: "Type",
@@ -65,18 +61,23 @@ const PLACEHOLDERS: Record<RuleCondition["field"], string> = {
   platform: "x, reddit, youtube…",
 };
 
+const NO_THUMBS: readonly string[] = [];
+
 /** Editor row: a condition plus a stable React key (stripped before saving). */
 type Row = RuleCondition & { key: number };
 let rowSeq = 0;
 const toRow = (c: RuleCondition): Row => ({ ...c, key: ++rowSeq });
 const emptyRow = () => toRow({ field: "domain", operator: "contains", value: "" });
 
-const inputClass =
-  "rounded-md border border-neutral-200 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-neutral-800 dark:bg-neutral-950";
+/** Rule fields sit on the recessed rules tray, so they are raised rather than recessed. */
+const ruleField = selectField("sm", "raised");
 
 interface Props {
   /** Category to edit; omit to create a new one. */
   category?: UserCategory;
+  /** Items filed in the category and its newest previews, for the folder preview. */
+  itemCount?: number;
+  thumbs?: readonly string[];
   categories: readonly UserCategory[];
   onClose: () => void;
   onDeleted?: (id: string) => void;
@@ -84,12 +85,19 @@ interface Props {
 }
 
 /** Create / edit / delete a category, including its auto-filter rule builder. */
-export function CategoryModal({ category, categories, onClose, onDeleted, notify }: Props) {
+export function CategoryModal({
+  category,
+  itemCount = 0,
+  thumbs = NO_THUMBS,
+  categories,
+  onClose,
+  onDeleted,
+  notify,
+}: Props) {
   const [saved, setSaved] = useState<UserCategory | undefined>(category);
   const [name, setName] = useState(category?.name ?? "");
   const [icon, setIcon] = useState(category?.icon ?? "📁");
   const [color, setColor] = useState(category?.color ?? CATEGORY_COLORS[0]!);
-  const [layout, setLayout] = useState<CategoryLayout>(category?.defaultLayout ?? "masonry");
   const [pinned, setPinned] = useState(category?.pinnedToDropDock ?? false);
   const [useRules, setUseRules] = useState(Boolean(category?.rules?.conditions.length));
   const [match, setMatch] = useState<AutoFilterRuleGroup["match"]>(category?.rules?.match ?? "all");
@@ -97,7 +105,7 @@ export function CategoryModal({ category, categories, onClose, onDeleted, notify
     category?.rules?.conditions.length ? category.rules.conditions.map(toRow) : [emptyRow()],
   );
   const conditions = useMemo(
-    () => rows.map(({ field, operator, value }): RuleCondition => ({ field, operator, value })),
+    () => rows.map(({ key: _key, ...condition }): RuleCondition => condition),
     [rows],
   );
   const nameRef = useRef<HTMLInputElement>(null);
@@ -127,7 +135,8 @@ export function CategoryModal({ category, categories, onClose, onDeleted, notify
     name: name.trim(),
     icon,
     color,
-    defaultLayout: layout,
+    // No longer chosen in the UI (the dashboard is always Masonry); kept for saved data and backups.
+    defaultLayout: category?.defaultLayout ?? "masonry",
     pinnedToDropDock: pinned && pinAllowed,
     // Blank conditions are editing leftovers; never persist them.
     rules: rules && usable.length ? { match, conditions: usable } : undefined,
@@ -184,243 +193,244 @@ export function CategoryModal({ category, categories, onClose, onDeleted, notify
       role="dialog"
       aria-modal="true"
       aria-labelledby="category-modal-title"
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-[8vh] backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex animate-fade items-start justify-center overflow-y-auto bg-neutral-950/40 p-4 pt-[8vh] backdrop-blur-sm"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <form
         onSubmit={(e) => void onSubmit(e)}
-        className="flex w-full max-w-xl flex-col rounded-2xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
+        className="flex w-full max-w-xl animate-dialog flex-col rounded-[26px] bg-raised text-ink shadow-float"
       >
-        <header className="flex items-center justify-between border-b border-neutral-200 px-5 py-3.5 dark:border-neutral-800">
-          <h2 id="category-modal-title" className="text-base font-semibold">
-            {saved ? "Edit Category" : "New Category"}
+        <header className="flex items-center justify-between px-5 pt-5 pb-1">
+          <h2 id="category-modal-title" className="text-base font-semibold tracking-tight">
+            {saved ? "Edit Collection" : "New Collection"}
           </h2>
           <button
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            className="flex size-8 items-center justify-center rounded-xl bg-tray text-ink-2 transition-colors hover:bg-tray-strong hover:text-ink"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </header>
 
         <div className="flex flex-col gap-5 px-5 py-4">
-          <div className="flex items-end gap-3">
-            <label className="flex w-16 flex-col gap-1 text-xs font-medium text-neutral-500">
-              Icon
-              <input
-                className={`${inputClass} text-center text-lg`}
-                value={icon}
-                maxLength={8}
-                onChange={(e) => setIcon(e.target.value)}
-                aria-label="Icon (emoji)"
+          <div className="flex gap-5">
+            <div className="w-32 shrink-0" aria-hidden>
+              <FolderTile
+                size="sm"
+                icon={icon}
+                color={color}
+                count={itemCount}
+                thumbs={thumbs}
+                pinned={pinned && pinAllowed}
               />
-            </label>
-            <label className="flex flex-1 flex-col gap-1 text-xs font-medium text-neutral-500">
-              Name
-              <input
-                ref={nameRef}
-                required
-                className={inputClass}
-                placeholder="e.g. UI Inspo"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-          </div>
-
-          <div className="flex flex-wrap gap-1">
-            {EMOJIS.map((e) => (
-              <button
-                key={e}
-                type="button"
-                aria-label={`Use ${e}`}
-                aria-pressed={icon === e}
-                onClick={() => setIcon(e)}
-                className={`size-8 rounded-md text-base hover:bg-neutral-100 dark:hover:bg-neutral-800 ${icon === e ? "bg-neutral-100 ring-1 ring-neutral-300 dark:bg-neutral-800 dark:ring-neutral-600" : ""}`}
-              >
-                {e}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-neutral-500">Color</span>
-            <div className="flex gap-2">
-              {CATEGORY_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-label={`Color ${c}`}
-                  aria-pressed={color === c}
-                  onClick={() => setColor(c)}
-                  className={`size-6 rounded-full ring-offset-2 ring-offset-white dark:ring-offset-neutral-900 ${color === c ? "ring-2 ring-neutral-900 dark:ring-white" : ""}`}
-                  style={{ backgroundColor: c }}
-                />
-              ))}
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-neutral-500">Default layout</span>
-              <div className="inline-flex rounded-lg border border-neutral-200 p-0.5 dark:border-neutral-800">
-                {LAYOUTS.map(({ id, label, Icon }) => (
+            <div className="flex min-w-0 flex-1 flex-col gap-3">
+              <div className="flex items-end gap-2">
+                <label className="flex w-14 flex-col gap-1 text-[11px] font-medium text-ink-3">
+                  Icon
+                  <input
+                    className={`${field()} text-center`}
+                    style={{ fontSize: 18 }}
+                    value={icon}
+                    maxLength={8}
+                    onChange={(e) => setIcon(e.target.value)}
+                    aria-label="Icon (emoji)"
+                  />
+                </label>
+                <label className="flex flex-1 flex-col gap-1 text-[11px] font-medium text-ink-3">
+                  Name
+                  <input
+                    ref={nameRef}
+                    required
+                    className={field()}
+                    placeholder="e.g. UI Inspo"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-0.5">
+                {EMOJIS.map((e) => (
                   <button
-                    key={id}
+                    key={e}
                     type="button"
-                    aria-pressed={layout === id}
-                    onClick={() => setLayout(id)}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs ${layout === id ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"}`}
+                    aria-label={`Use ${e}`}
+                    aria-pressed={icon === e}
+                    onClick={() => setIcon(e)}
+                    className={`size-8 rounded-lg text-base transition-[background-color,transform] duration-150 hover:bg-tray active:scale-90 ${icon === e ? "bg-tray shadow-inset" : ""}`}
                   >
-                    <Icon size={13} /> {label}
+                    {e}
                   </button>
                 ))}
               </div>
+              <div className="flex gap-2" role="group" aria-label="Color">
+                {CATEGORY_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-label={`Color ${c}`}
+                    aria-pressed={color === c}
+                    onClick={() => setColor(c)}
+                    className={`size-6 rounded-full shadow-[inset_0_1px_0_rgb(255_255_255/0.35)] ring-offset-2 ring-offset-raised transition-transform duration-150 hover:scale-110 ${color === c ? "scale-110 ring-2 ring-ink" : ""}`}
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+              </div>
             </div>
+          </div>
+
+          <div className="flex flex-col divide-y divide-line rounded-2xl bg-tray px-3.5">
             <label
-              className={`flex items-center gap-2 text-sm ${pinAllowed ? "" : "opacity-60"}`}
-              title={pinAllowed ? undefined : `The dock holds ${MAX_DOCK_CATEGORIES} categories`}
+              className={`flex items-center justify-between gap-4 py-3 text-sm ${pinAllowed ? "cursor-pointer" : ""}`}
+              title={pinAllowed ? undefined : `The dock holds ${MAX_DOCK_CATEGORIES} collections`}
             >
+              <span className="flex flex-col">
+                Pin to drop dock
+                <span className="text-xs text-ink-3">
+                  {pinAllowed
+                    ? "Appears as a target when you drag on any page"
+                    : `(dock full: ${MAX_DOCK_CATEGORIES} max)`}
+                </span>
+              </span>
               <input
                 type="checkbox"
-                className="size-4 accent-blue-600"
+                className="switch"
                 checked={pinned && pinAllowed}
                 disabled={!pinAllowed}
                 onChange={(e) => setPinned(e.target.checked)}
               />
-              Pin to drop dock
-              {!pinAllowed && <span className="text-xs text-neutral-500">(dock full)</span>}
             </label>
-          </div>
+            <div className="flex flex-col gap-3 py-3">
+              <label className="flex cursor-pointer items-center justify-between gap-4 text-sm">
+                <span className="flex flex-col">
+                  Auto-filter rules
+                  <span className="text-xs text-ink-3">File new saves here automatically</span>
+                </span>
+                <input
+                  type="checkbox"
+                  className="switch"
+                  checked={useRules}
+                  onChange={(e) => setUseRules(e.target.checked)}
+                />
+              </label>
 
-          <section className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-3.5 dark:border-neutral-800">
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input
-                type="checkbox"
-                className="size-4 accent-blue-600"
-                checked={useRules}
-                onChange={(e) => setUseRules(e.target.checked)}
-              />
-              Auto-filter rules
-              <span className="text-xs font-normal text-neutral-500">
-                File new saves here automatically
-              </span>
-            </label>
+              {useRules && (
+                <div className="flex animate-fade flex-col gap-3">
+                  <div className="flex items-center gap-2 text-xs text-ink-2">
+                    Match
+                    <select
+                      className={ruleField}
+                      value={match}
+                      onChange={(e) => setMatch(e.target.value as AutoFilterRuleGroup["match"])}
+                    >
+                      <option value="all">ALL conditions</option>
+                      <option value="any">ANY condition</option>
+                    </select>
+                  </div>
 
-            {useRules && (
-              <>
-                <div className="flex items-center gap-2 text-sm">
-                  Match
-                  <select
-                    className={inputClass}
-                    value={match}
-                    onChange={(e) => setMatch(e.target.value as AutoFilterRuleGroup["match"])}
-                  >
-                    <option value="all">ALL conditions</option>
-                    <option value="any">ANY condition</option>
-                  </select>
-                </div>
+                  <ul className="flex flex-col gap-2">
+                    {rows.map((c, i) => {
+                      const badRegex =
+                        c.operator === "regex" && c.value !== "" && !compileRegex(c.value);
+                      return (
+                        <li key={c.key} className="flex flex-col gap-1">
+                          <div className="flex gap-1.5">
+                            <select
+                              aria-label="Field"
+                              className={ruleField}
+                              value={c.field}
+                              onChange={(e) =>
+                                setCondition(i, {
+                                  field: e.target.value as RuleCondition["field"],
+                                })
+                              }
+                            >
+                              {RULE_FIELDS.map((f) => (
+                                <option key={f} value={f}>
+                                  {FIELD_LABELS[f]}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              aria-label="Operator"
+                              className={ruleField}
+                              value={c.operator}
+                              onChange={(e) =>
+                                setCondition(i, {
+                                  operator: e.target.value as RuleCondition["operator"],
+                                })
+                              }
+                            >
+                              {RULE_OPERATORS.map((o) => (
+                                <option key={o} value={o}>
+                                  {OPERATOR_LABELS[o]}
+                                </option>
+                              ))}
+                            </select>
+                            <input
+                              aria-label="Value"
+                              aria-invalid={badRegex || undefined}
+                              className={`${field("sm", "raised")} min-w-0 flex-1 ${badRegex ? "ring-2 ring-red-500/60" : ""}`}
+                              placeholder={PLACEHOLDERS[c.field]}
+                              value={c.value}
+                              onChange={(e) => setCondition(i, { value: e.target.value })}
+                            />
+                            <button
+                              type="button"
+                              aria-label="Remove condition"
+                              disabled={rows.length === 1}
+                              onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
+                              className={button("ghost", "icon")}
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                          {badRegex && (
+                            <p className="text-xs text-red-600 dark:text-red-400">
+                              Invalid regular expression; this condition never matches.
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
 
-                <ul className="flex flex-col gap-2">
-                  {rows.map((c, i) => {
-                    const badRegex =
-                      c.operator === "regex" && c.value !== "" && !compileRegex(c.value);
-                    return (
-                      <li key={c.key} className="flex flex-col gap-1">
-                        <div className="flex gap-1.5">
-                          <select
-                            aria-label="Field"
-                            className={inputClass}
-                            value={c.field}
-                            onChange={(e) =>
-                              setCondition(i, { field: e.target.value as RuleCondition["field"] })
-                            }
-                          >
-                            {RULE_FIELDS.map((f) => (
-                              <option key={f} value={f}>
-                                {FIELD_LABELS[f]}
-                              </option>
-                            ))}
-                          </select>
-                          <select
-                            aria-label="Operator"
-                            className={inputClass}
-                            value={c.operator}
-                            onChange={(e) =>
-                              setCondition(i, {
-                                operator: e.target.value as RuleCondition["operator"],
-                              })
-                            }
-                          >
-                            {RULE_OPERATORS.map((o) => (
-                              <option key={o} value={o}>
-                                {OPERATOR_LABELS[o]}
-                              </option>
-                            ))}
-                          </select>
-                          <input
-                            aria-label="Value"
-                            aria-invalid={badRegex || undefined}
-                            className={`${inputClass} min-w-0 flex-1 ${badRegex ? "border-red-500 focus:border-red-500 focus:ring-red-500/20" : ""}`}
-                            placeholder={PLACEHOLDERS[c.field]}
-                            value={c.value}
-                            onChange={(e) => setCondition(i, { value: e.target.value })}
-                          />
-                          <button
-                            type="button"
-                            aria-label="Remove condition"
-                            disabled={rows.length === 1}
-                            onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
-                            className="rounded-md px-2 text-neutral-500 hover:bg-neutral-100 disabled:opacity-30 dark:hover:bg-neutral-800"
-                          >
-                            <X size={14} />
-                          </button>
-                        </div>
-                        {badRegex && (
-                          <p className="text-xs text-red-600">
-                            Invalid regular expression; this condition never matches.
-                          </p>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setRows((rs) => [...rs, emptyRow()])}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
-                  >
-                    <Plus size={13} /> Add condition
-                  </button>
-                  <div className="flex items-center gap-2 text-xs text-neutral-500">
-                    <span aria-live="polite">
-                      Matches {matchCount ?? "…"} existing item{matchCount === 1 ? "" : "s"}
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <button
                       type="button"
-                      disabled={!name.trim() || !usable.length || !matchCount}
-                      onClick={() => void applyToExisting()}
-                      className="rounded-md border border-neutral-200 px-2 py-1 font-medium text-neutral-700 hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                      onClick={() => setRows((rs) => [...rs, emptyRow()])}
+                      className={button("ghost", "sm")}
                     >
-                      Apply to existing items
+                      <Plus size={13} /> Add condition
                     </button>
+                    <div className="flex items-center gap-2 text-xs text-ink-3">
+                      <span aria-live="polite">
+                        Matches {matchCount ?? "…"} existing item{matchCount === 1 ? "" : "s"}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!name.trim() || !usable.length || !matchCount}
+                        onClick={() => void applyToExisting()}
+                        className={button("raised", "sm")}
+                      >
+                        Apply to existing items
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </>
-            )}
-          </section>
+              )}
+            </div>
+          </div>
         </div>
 
-        <footer className="flex items-center justify-between gap-2 border-t border-neutral-200 px-5 py-3 dark:border-neutral-800">
+        <footer className="flex items-center justify-between gap-2 px-5 pt-1 pb-5">
           {saved ? (
             <button
               type="button"
               onClick={() => void remove()}
-              className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+              className={`${button("danger", "md")} ${confirmDelete ? "bg-red-500/10" : ""}`}
             >
               <Trash2 size={14} />
               {confirmDelete ? "Click again to delete" : "Delete"}
@@ -429,18 +439,10 @@ export function CategoryModal({ category, categories, onClose, onDeleted, notify
             <span />
           )}
           <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-md px-3 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
-            >
+            <button type="button" onClick={onClose} className={button("ghost", "md")}>
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={!name.trim()}
-              className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-40 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
-            >
+            <button type="submit" disabled={!name.trim()} className={button("primary", "md")}>
               {saved ? "Save" : "Create"}
             </button>
           </div>

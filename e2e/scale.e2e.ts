@@ -238,9 +238,11 @@ test("search filters 5,000 items interactively", async () => {
 });
 
 test("Masonry scrolls 1,000 images smoothly without leaking object URLs", async () => {
+  // Images is picked from the top bar's Show menu.
+  await dash.getByRole("button", { name: /^Show: / }).click();
   await dash
-    .getByRole("navigation", { name: "Library" })
-    .getByRole("button", { name: /^Images/ })
+    .getByRole("menu", { name: "Show" })
+    .getByRole("menuitemradio", { name: /^Images/ })
     .click();
   await firstCard(dash);
   /** Scroll top to bottom by `step` px per frame, then back to top; frame-time stats. */

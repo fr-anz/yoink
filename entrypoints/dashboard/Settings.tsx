@@ -1,9 +1,22 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { Download, HardDrive, Loader2, Plus, Trash2, Upload, X } from "lucide-react";
+import {
+  Download,
+  HardDrive,
+  Loader2,
+  Monitor,
+  Moon,
+  Plus,
+  Sun,
+  Trash2,
+  Upload,
+  X,
+} from "../../components/icons";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { saveFile } from "../../components/actions";
-import { formatBytes } from "../../components/itemMeta";
+import { formatBytes, TYPE_ICONS } from "../../components/itemMeta";
+import { Segmented } from "../../components/ui/Segmented";
+import { button, field } from "../../components/ui/styles";
 import {
   BackupError,
   backupFileName,
@@ -19,6 +32,7 @@ import { ITEM_TYPES, type AppSettings } from "../../types/vault";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** A group of related settings on one raised card; the heading names what they control. */
 function Section({
   title,
   description,
@@ -29,95 +43,27 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-4 border-b border-neutral-200 py-6 last:border-0 dark:border-neutral-800">
-      <div>
+    <section className="flex animate-rise flex-col gap-2.5">
+      <div className="px-1">
         <h3 className="text-sm font-semibold">{title}</h3>
-        {description && <p className="mt-0.5 text-xs text-neutral-500">{description}</p>}
+        {description && <p className="mt-0.5 text-xs text-ink-3">{description}</p>}
       </div>
-      {children}
+      <div className="flex flex-col divide-y divide-line rounded-2xl bg-raised shadow-raised">
+        {children}
+      </div>
     </section>
   );
 }
 
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+function Row({ label, hint, children }: { label: string; hint?: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-      <div className="min-w-0">
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5">
+      <div className="min-w-0 flex-1">
         <p className="text-sm">{label}</p>
-        {hint && <p className="text-xs text-neutral-500">{hint}</p>}
+        {hint && <p className="mt-0.5 text-xs text-ink-3">{hint}</p>}
       </div>
       {children}
     </div>
-  );
-}
-
-/** Segmented single choice, exposed as a radio group. */
-function Segmented<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  disabled = false,
-}: {
-  label: string;
-  value: T;
-  options: ReadonlyArray<{ value: T; label: string }>;
-  onChange: (value: T) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      className={`inline-flex rounded-lg border border-neutral-200 p-0.5 dark:border-neutral-800 ${disabled ? "opacity-50" : ""}`}
-    >
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          disabled={disabled}
-          onClick={() => onChange(o.value)}
-          className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
-            value === o.value
-              ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
-              : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Toggle({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
-        checked ? "bg-blue-600" : "bg-neutral-300 dark:bg-neutral-700"
-      }`}
-    >
-      <span
-        className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform ${
-          checked ? "translate-x-4" : ""
-        }`}
-      />
-    </button>
   );
 }
 
@@ -160,31 +106,28 @@ function BlocklistEditor({
           }}
           placeholder="e.g. figma.com"
           spellCheck={false}
-          className="w-64 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-neutral-800 dark:bg-neutral-900"
+          className={`${field()} w-64`}
         />
-        <button
-          type="submit"
-          className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 px-3 py-1.5 text-xs font-medium hover:bg-neutral-100 dark:border-neutral-800 dark:hover:bg-neutral-800"
-        >
+        <button type="submit" className={button("secondary", "md")}>
           <Plus size={13} /> Block site
         </button>
       </form>
       {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
       {blocklist.length === 0 ? (
-        <p className="text-xs text-neutral-500">The dock appears on every site.</p>
+        <p className="text-xs text-ink-3">The dock appears on every site.</p>
       ) : (
         <ul aria-label="Blocked sites" className="flex flex-wrap gap-1.5">
           {blocklist.map((host) => (
             <li
               key={host}
-              className="inline-flex items-center gap-1 rounded-full bg-neutral-100 py-0.5 pr-1 pl-2.5 text-xs dark:bg-neutral-800"
+              className="inline-flex h-7 animate-pop items-center gap-1 rounded-full bg-tray pr-1 pl-3 text-xs"
             >
               {host}
               <button
                 type="button"
                 aria-label={`Unblock ${host}`}
                 onClick={() => onChange(blocklist.filter((h) => h !== host))}
-                className="rounded-full p-0.5 text-neutral-500 hover:bg-neutral-200 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-white"
+                className="rounded-full p-1 text-ink-3 transition-colors hover:bg-tray-strong hover:text-ink"
               >
                 <X size={12} />
               </button>
@@ -200,17 +143,19 @@ function ProgressBar({ progress }: { progress: BackupProgress | null }) {
   if (!progress) return null;
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
   return (
-    <div className="flex items-center gap-3 text-xs text-neutral-500" role="status">
-      <div className="h-1.5 w-48 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
-        <div className="h-full bg-blue-600 transition-[width]" style={{ width: `${pct}%` }} />
+    <div className="flex items-center gap-3 px-4 py-3 text-xs text-ink-3" role="status">
+      <div className="h-1.5 w-48 overflow-hidden rounded-full bg-tray shadow-inset">
+        <div
+          className="h-full rounded-full bg-ink transition-[width] duration-300"
+          style={{ width: `${pct}%` }}
+        />
       </div>
       {progress.phase === "saving" ? "Saving…" : `Media ${progress.done} / ${progress.total}`}
     </div>
   );
 }
 
-const btn =
-  "inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 px-3 py-1.5 text-xs font-medium hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-800 dark:hover:bg-neutral-800";
+const btn = button("secondary", "md");
 
 function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
   const stats = useLiveQuery(() => vaultStats(db), []);
@@ -264,7 +209,7 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
       await syncDockCategories(db);
       const parts = [
         `Imported ${plural(summary.itemsAdded, "item")}`,
-        summary.categoriesAdded && plural(summary.categoriesAdded, "category", "categories"),
+        summary.categoriesAdded && plural(summary.categoriesAdded, "collection"),
         summary.itemsSkipped && `${summary.itemsSkipped} already saved`,
         summary.mediaMissing && `${plural(summary.mediaMissing, "media file")} missing or damaged`,
       ].filter(Boolean);
@@ -285,14 +230,12 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
 
   return (
     <>
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2.5 px-4 py-4">
         <div className="flex items-center gap-2 text-sm">
-          <HardDrive size={15} className="text-neutral-500" />
+          <HardDrive size={15} className="text-ink-3" />
           <span>
-            {formatBytes(usage)} used
-            {quota ? (
-              <span className="text-neutral-500"> of {formatBytes(quota)} available</span>
-            ) : null}
+            <span className="font-medium">{formatBytes(usage)}</span> used
+            {quota ? <span className="text-ink-3"> of {formatBytes(quota)} available</span> : null}
           </span>
         </div>
         <div
@@ -301,16 +244,16 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
           aria-valuemin={0}
           aria-valuemax={quota || 1}
           aria-valuenow={usage}
-          className="h-2 w-full max-w-md overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800"
+          className="h-2 w-full overflow-hidden rounded-full bg-tray shadow-inset"
         >
           <div
-            className="h-full rounded-full bg-blue-600"
+            className="h-full rounded-full bg-ink"
             style={{ width: `${quota ? Math.max(1, Math.min(100, (usage / quota) * 100)) : 0}%` }}
           />
         </div>
-        <p className="text-xs text-neutral-500">
+        <p className="text-xs text-ink-3">
           {stats
-            ? `${plural(stats.items, "item")} · ${plural(stats.categories, "category", "categories")} · ${plural(stats.mediaCount, "media file")} (${formatBytes(stats.mediaBytes)})`
+            ? `${plural(stats.items, "item")} · ${plural(stats.categories, "collection")} · ${plural(stats.mediaCount, "media file")} (${formatBytes(stats.mediaBytes)})`
             : "Counting…"}
           {persisted !== undefined &&
             (persisted
@@ -321,7 +264,7 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
 
       <Row
         label="Backup"
-        hint="A .zip with every item, category, rule, setting and original image. Importing merges and skips duplicates."
+        hint="A .zip with every item, collection, rule, setting and original image. Importing merges and skips duplicates."
       >
         <div className="flex gap-2">
           <button
@@ -366,17 +309,17 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
       </Row>
       <ProgressBar progress={progress} />
 
-      <div className="rounded-xl border border-red-200 p-4 dark:border-red-900/60">
+      <div className="rounded-b-2xl bg-red-500/[0.04] pb-1 dark:bg-red-500/[0.06]">
         <Row
           label="Delete All Local Data"
-          hint="Permanently removes every item, image, category and setting from this browser."
+          hint="Permanently removes every item, image, collection and setting from this browser."
         >
           {!confirmClear && (
             <button
               type="button"
               disabled={busy !== null}
               onClick={() => setConfirmClear(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
+              className={button("danger", "md")}
             >
               <Trash2 size={13} /> Delete All Local Data…
             </button>
@@ -384,13 +327,13 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
         </Row>
         {confirmClear && (
           <form
-            className="mt-3 flex flex-col gap-2"
+            className="flex animate-fade flex-col gap-2 px-4 pb-3"
             onSubmit={(e) => {
               e.preventDefault();
               if (confirmText === "DELETE") void onClear();
             }}
           >
-            <p className="text-xs text-red-700 dark:text-red-400">
+            <p className="text-xs text-red-600 dark:text-red-400">
               This cannot be undone. Export a backup first if you might want this data back. Type{" "}
               <strong>DELETE</strong> to confirm.
             </p>
@@ -401,12 +344,12 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
                 onChange={(e) => setConfirmText(e.target.value)}
                 aria-label="Type DELETE to confirm"
                 spellCheck={false}
-                className="w-40 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm focus:ring-2 focus:ring-red-500/30 focus:outline-none dark:border-red-900 dark:bg-neutral-900"
+                className={`${field()} w-40 focus:ring-2 focus:ring-red-500/40`}
               />
               <button
                 type="submit"
                 disabled={confirmText !== "DELETE" || busy !== null}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-40"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-red-600 px-4 text-sm font-medium text-white shadow-raised transition-[opacity,transform] hover:opacity-90 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40"
               >
                 {busy === "clear" && <Loader2 size={13} className="animate-spin" />}
                 Delete everything
@@ -443,16 +386,19 @@ export function SettingsPage({
     save({ dock: { ...settings.dock, ...patch } });
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-6 pb-16">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-6 pt-2 pb-16">
       <Section
         title="Floating Dropzone"
         description="The dock that slides in when you drag something on a webpage."
       >
         <Row label="Show the dock while dragging">
-          <Toggle
-            label="Show the dock while dragging"
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="Show the dock while dragging"
+            className="switch"
             checked={settings.dock.enabled}
-            onChange={(enabled) => dock({ enabled })}
+            onChange={(e) => dock({ enabled: e.target.checked })}
           />
         </Row>
         <Row label="Dock edge">
@@ -483,7 +429,7 @@ export function SettingsPage({
             ]}
           />
         </Row>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2.5 px-4 py-3.5">
           <p className="text-sm">Disabled on these sites</p>
           <BlocklistEditor
             blocklist={settings.blocklist}
@@ -492,29 +438,39 @@ export function SettingsPage({
         </div>
       </Section>
 
-      <Section title="Sidebar" description="Hidden types stay searchable and listed under All.">
+      <Section
+        title="Show menu"
+        description="Hidden types stay searchable and listed under Everything."
+      >
         <div
           role="group"
           aria-label="Built-in types shown"
-          className="flex flex-wrap gap-x-6 gap-y-2"
+          className="flex flex-wrap gap-1.5 px-4 py-3.5"
         >
-          {ITEM_TYPES.map((t) => (
-            <label key={t} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={!settings.hiddenTypes.includes(t)}
-                onChange={(e) =>
-                  save({
-                    hiddenTypes: e.target.checked
-                      ? settings.hiddenTypes.filter((h) => h !== t)
-                      : [...settings.hiddenTypes, t],
-                  })
-                }
-                className="size-4 accent-blue-600"
-              />
-              {TYPE_LABELS[t]}
-            </label>
-          ))}
+          {ITEM_TYPES.map((t) => {
+            const Icon = TYPE_ICONS[t];
+            return (
+              <label
+                key={t}
+                className="flex h-9 cursor-pointer items-center gap-2 rounded-xl bg-tray px-3 text-sm transition-colors hover:bg-tray-strong has-[input:not(:checked)]:text-ink-3"
+              >
+                <input
+                  type="checkbox"
+                  checked={!settings.hiddenTypes.includes(t)}
+                  onChange={(e) =>
+                    save({
+                      hiddenTypes: e.target.checked
+                        ? settings.hiddenTypes.filter((h) => h !== t)
+                        : [...settings.hiddenTypes, t],
+                    })
+                  }
+                  className="check"
+                />
+                <Icon size={14} aria-hidden />
+                {TYPE_LABELS[t]}
+              </label>
+            );
+          })}
         </div>
       </Section>
 
@@ -528,9 +484,9 @@ export function SettingsPage({
             value={settings.theme}
             onChange={(theme) => save({ theme })}
             options={[
-              { value: "system", label: "System" },
-              { value: "light", label: "Light" },
-              { value: "dark", label: "Dark" },
+              { value: "system", label: "System", icon: Monitor },
+              { value: "light", label: "Light", icon: Sun },
+              { value: "dark", label: "Dark", icon: Moon },
             ]}
           />
         </Row>

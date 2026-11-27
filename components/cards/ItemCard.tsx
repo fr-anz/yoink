@@ -5,7 +5,7 @@ import { LinkCard } from "./LinkCard";
 import { PostCard } from "./PostCard";
 import { QuoteCard } from "./QuoteCard";
 
-/** The native card for an item's type (Masonry and Grid layouts). */
+/** The native card for an item's type (Masonry). */
 export function ItemCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
   switch (item.type) {
     case "image":

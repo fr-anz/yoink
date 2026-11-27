@@ -1,12 +1,13 @@
-import { Loader2, Undo2, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Info, Loader2, Undo2, X } from "./icons";
 
 import type { Status } from "../hooks/useCapture";
 
-const TONES = {
-  busy: "border-neutral-300 dark:border-neutral-700",
-  ok: "border-green-600",
-  info: "border-blue-500",
-  error: "border-red-600",
+/** Tone is carried by a shape and a colour together, so it reads without colour vision. */
+const TONE_ICONS = {
+  busy: <Loader2 size={16} className="animate-spin text-ink-3" />,
+  ok: <CircleCheck size={16} className="text-emerald-600 dark:text-emerald-400" />,
+  info: <Info size={16} className="text-ink-3" />,
+  error: <CircleAlert size={16} className="text-red-600 dark:text-red-400" />,
 };
 
 export function StatusBar({
@@ -22,28 +23,29 @@ export function StatusBar({
 }) {
   return (
     <div
+      key={status.id}
       role="status"
       aria-live="polite"
-      className={`flex items-center gap-2 rounded-lg border-l-4 bg-neutral-50 py-1.5 pr-1.5 pl-3 text-xs shadow-sm dark:bg-neutral-900 ${TONES[status.tone]} ${className}`}
+      className={`flex animate-rise items-center gap-2.5 rounded-2xl bg-raised py-1.5 pr-1.5 pl-3 text-[13px] text-ink shadow-float ${className}`}
     >
-      {status.tone === "busy" && <Loader2 size={14} className="animate-spin" />}
-      <span className="min-w-0 flex-1">{status.text}</span>
+      <span className="shrink-0">{TONE_ICONS[status.tone]}</span>
+      <span className="min-w-0 flex-1 py-1">{status.text}</span>
       {status.undoItemId && (
         <button
           type="button"
-          className="inline-flex items-center gap-1 rounded px-2 py-1 font-semibold text-blue-600 hover:bg-neutral-200 dark:text-blue-400 dark:hover:bg-neutral-800"
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold text-ink transition-colors hover:bg-tray"
           onClick={() => onUndo(status.undoItemId!)}
         >
-          <Undo2 size={12} /> Undo
+          <Undo2 size={13} /> Undo
         </button>
       )}
       <button
         type="button"
         aria-label="Dismiss"
-        className="rounded p-1 text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800"
+        className="rounded-lg p-1.5 text-ink-3 transition-colors hover:bg-tray hover:text-ink"
         onClick={onDismiss}
       >
-        <X size={12} />
+        <X size={13} />
       </button>
     </div>
   );

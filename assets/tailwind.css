@@ -3,13 +3,248 @@
 /* `dark` class on <html>, set from the theme setting (System / Light / Dark) by useSettings. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-html,
-body,
-#root {
-  height: 100%;
+/*
+ * Design tokens. Every value has one job (see AGENTS.md → Design system):
+ * - Surfaces step in tone, not borders: canvas (app frame) → sheet (content) → raised (cards, controls).
+ *   `tray` is a recessed well for groups of controls and editable fields.
+ * - `ink` is the only accent: it marks what is selected, committed or primary.
+ *   Colour otherwise comes from content (media, category identity).
+ */
+:root {
+  --canvas: #ececea;
+  --sheet: #f7f7f5;
+  --raised: #ffffff;
+  --tray: rgb(0 0 0 / 0.045);
+  --tray-strong: rgb(0 0 0 / 0.08);
+  --ink: #18181b;
+  --ink-2: #5f5f67;
+  --ink-3: #9a9aa1;
+  --line: rgb(0 0 0 / 0.07);
+  --on-ink: #ffffff;
+  --knob: #ffffff;
+  --sh-raised:
+    inset 0 1px 0 rgb(255 255 255 / 0.7), 0 0 0 1px rgb(0 0 0 / 0.045), 0 1px 2px rgb(0 0 0 / 0.04),
+    0 2px 8px -2px rgb(0 0 0 / 0.06);
+  --sh-lift:
+    inset 0 1px 0 rgb(255 255 255 / 0.7), 0 0 0 1px rgb(0 0 0 / 0.05),
+    0 4px 10px -2px rgb(0 0 0 / 0.08), 0 14px 30px -10px rgb(0 0 0 / 0.16);
+  --sh-float:
+    inset 0 1px 0 rgb(255 255 255 / 0.6), 0 0 0 1px rgb(0 0 0 / 0.06), 0 2px 6px rgb(0 0 0 / 0.04),
+    0 24px 56px -16px rgb(0 0 0 / 0.24);
+  --sh-inset: inset 0 1px 2px rgb(0 0 0 / 0.06);
 }
 
-body {
-  @apply bg-white text-neutral-900 antialiased dark:bg-neutral-950 dark:text-neutral-100;
-  font-family: ui-sans-serif, system-ui, sans-serif;
+.dark {
+  --canvas: #0b0b0c;
+  --sheet: #141416;
+  --raised: #1e1e21;
+  --tray: rgb(255 255 255 / 0.05);
+  --tray-strong: rgb(255 255 255 / 0.09);
+  --ink: #f4f4f5;
+  --ink-2: #a5a5ad;
+  --ink-3: #6c6c74;
+  --line: rgb(255 255 255 / 0.08);
+  --on-ink: #18181b;
+  --knob: #a5a5ad;
+  --sh-raised:
+    inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px rgb(255 255 255 / 0.06),
+    0 2px 8px -2px rgb(0 0 0 / 0.5);
+  --sh-lift:
+    inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.09),
+    0 14px 30px -10px rgb(0 0 0 / 0.7);
+  --sh-float:
+    inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.09),
+    0 24px 56px -16px rgb(0 0 0 / 0.75);
+  --sh-inset: inset 0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-sheet: var(--sheet);
+  --color-raised: var(--raised);
+  --color-tray: var(--tray);
+  --color-tray-strong: var(--tray-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-on-ink: var(--on-ink);
+  --shadow-raised: var(--sh-raised);
+  --shadow-lift: var(--sh-lift);
+  --shadow-float: var(--sh-float);
+  --shadow-inset: var(--sh-inset);
+}
+
+/* Motion: springs for things that follow the pointer, soft ease-out for things that arrive.
+   Menus and dialogs never overshoot: they arrive and settle. */
+@theme {
+  --ease-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-rise: rise 280ms var(--ease-out-soft) backwards;
+  --animate-pop: pop 220ms var(--ease-spring) backwards;
+  --animate-fade: fade 220ms ease-out backwards;
+  /* Menus and popovers: quick, no overshoot, grow from their trigger (set transform-origin).
+     --menu-from is the edge they slide from: -4px under a trigger, 4px when opening upward. */
+  --animate-menu: menu 170ms var(--ease-out-soft) backwards;
+  /* Dialogs: a touch longer and further than menus, still no bounce. */
+  --animate-dialog: dialog 240ms var(--ease-out-soft) backwards;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @keyframes menu {
+    from {
+      opacity: 0;
+      transform: translateY(var(--menu-from, -4px)) scale(0.97);
+    }
+  }
+  @keyframes dialog {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.97);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-canvas text-ink antialiased;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+
+  /* One focus style everywhere: an ink outline that follows the element's radius. */
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--ink) 16%, transparent);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--tray-strong) transparent;
+  }
+}
+
+@layer components {
+  /* Native checkbox drawn as a switch: keeps label association and keyboard behaviour. */
+  .switch {
+    position: relative;
+    flex-shrink: 0;
+    width: 2.25rem;
+    height: 1.25rem;
+    appearance: none;
+    cursor: pointer;
+    border-radius: 999px;
+    background: var(--tray-strong);
+    transition: background 160ms ease-out;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 999px;
+    background: var(--knob);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+    transition:
+      translate 240ms var(--ease-spring),
+      background 160ms ease-out;
+  }
+  .switch:checked {
+    background: var(--ink);
+  }
+  .switch:checked::after {
+    translate: 1rem 0;
+    background: var(--on-ink);
+  }
+  .switch:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+
+  /* Native checkbox with an ink fill when checked. */
+  .check {
+    position: relative;
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    appearance: none;
+    cursor: pointer;
+    border-radius: 5px;
+    background: var(--raised);
+    box-shadow:
+      inset 0 0 0 1px var(--tray-strong),
+      0 1px 1px rgb(0 0 0 / 0.04);
+    transition: background 120ms ease-out;
+  }
+  .check:checked {
+    background: var(--ink);
+    box-shadow: none;
+  }
+  .check:checked::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--on-ink);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 8.5 2.5 2.5L12 5.5'/%3E%3C/svg%3E")
+      center / 100% no-repeat;
+  }
+
+  /* Native select with a quiet chevron; the closed state looks like the other fields. */
+  .select {
+    appearance: none;
+    padding-right: 1.75rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238a8a91' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+    background-position: right 0.5rem center;
+    background-size: 1rem;
+    background-repeat: no-repeat;
+  }
+}
+
+/* View transitions: shared elements (cards between layouts, a card into the viewer) move;
+   everything else crossfades quickly so the moving element is what the eye follows. */
+::view-transition-group(*) {
+  animation-duration: 380ms;
+  animation-timing-function: var(--ease-out-soft);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+}
+::view-transition-group(hero) {
+  animation-duration: 420ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
 }

@@ -1,4 +1,4 @@
-import { ITEM_TYPES, type CategoryLayout, type ItemType, type SavedItem } from "../types/vault";
+import { ITEM_TYPES, type ItemType, type SavedItem } from "../types/vault";
 
 /** Not in Trash. */
 export const isActive = (item: SavedItem): boolean => item.deletedAt == null;
@@ -94,23 +94,4 @@ export function countItems(items: readonly SavedItem[]): LibraryCounts {
   const counts = emptyCounts();
   for (const item of items) tallyItem(counts, item);
   return counts;
-}
-
-/**
- * Layout a view opens with: Masonry for visual views, card grid for
- * reading-heavy types, compact list for links/videos. Categories use their own default.
- */
-export function defaultLayoutFor(view: LibraryView, categoryLayout?: CategoryLayout) {
-  if (view.kind === "category") return categoryLayout ?? "masonry";
-  switch (view.id) {
-    case "post":
-    case "quote":
-      return "grid";
-    case "link":
-    case "video":
-    case "trash":
-      return "list";
-    default:
-      return "masonry";
-  }
 }
