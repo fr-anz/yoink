@@ -27,6 +27,7 @@ test("renders Quick Save plus pinned categories and follows settings live", asyn
   await tick();
   expect($(".root")?.dataset.theme).toBe("dark");
   expect($(".dock")?.className).toBe("dock dock--left");
+  expect($(".dock")?.dataset.size).toBe("medium");
   expect($$("[data-slot]").map((s) => s.dataset.slot)).toEqual(["quick"]);
   expect($(".dock")?.dataset.open).toBe("false");
 
@@ -47,6 +48,10 @@ test("renders Quick Save plus pinned categories and follows settings live", asyn
   );
   expect(slots[2]?.querySelector("img")).toBeNull();
   expect(slots[2]?.querySelector(".slot__icon svg")).not.toBeNull();
+
+  await updateSettings({ dock: { ...DEFAULT_SETTINGS.dock, size: "small" } });
+  await tick();
+  expect($(".dock")?.dataset.size).toBe("small");
   dock.destroy();
 });
 

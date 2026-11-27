@@ -10,6 +10,7 @@ import {
 import { useState, type DragEvent, type ReactNode } from "react";
 
 import { dropIntoCollection } from "./CategoriesPage";
+import { BrandMark, Wordmark } from "../../components/Brand";
 import { CategoryGlyph } from "../../components/cards/CardActions";
 import { TYPE_ICONS } from "../../components/itemMeta";
 import { tint } from "../../components/ui/styles";
@@ -175,10 +176,10 @@ export function Sidebar({
   return (
     <nav aria-label="Library" className="flex w-60 shrink-0 flex-col overflow-y-auto px-3 py-4">
       <div className="flex items-center gap-2 px-2 pb-3">
-        <span className="flex size-6 items-center justify-center rounded-lg bg-ink text-[11px] font-bold text-on-ink shadow-raised">
-          E
-        </span>
-        <h1 className="text-sm font-semibold tracking-tight">ExtDrop</h1>
+        <BrandMark size={26} />
+        <h1>
+          <Wordmark height={17} />
+        </h1>
       </div>
 
       <div ref={indicatorRef} className="relative flex flex-1 flex-col">

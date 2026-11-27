@@ -17,7 +17,7 @@ export default defineContentScript({
   cssInjectionMode: "ui",
   async main(ctx) {
     const ui = await createShadowRootUi<Dock>(ctx, {
-      name: "extdrop-dock",
+      name: "yoink-dock",
       position: "inline",
       anchor: "html",
       // Keep page keyboard shortcuts from firing while interacting with the toast.

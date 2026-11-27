@@ -1,5 +1,5 @@
 /**
- * ExtDrop's own icon set, as framework-free SVG data: extension pages render it
+ * yoink!'s own icon set, as framework-free SVG data: extension pages render it
  * through `components/icons.tsx`, the floating dock through
  * `entrypoints/content/icons.ts` (plain DOM, no React).
  *

@@ -93,12 +93,68 @@
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
 }
 
+/* Size tokens (Settings → Dock size). Medium is the default; Large is the original dock. */
+.dock {
+  --side-width: 136px;
+  --tile-width: 96px;
+  --tile-height: 64px;
+  --slot-height: 42px;
+  --primary-height: 52px;
+  --slot-pad: 7px 9px;
+  --slot-radius: 13px;
+  --icon-box: 26px;
+  --icon-radius: 9px;
+  --icon-glyph: 17px;
+  --dock-pad: 6px;
+  --dock-gap: 5px;
+  --dock-radius: 19px;
+  --label-size: 12.5px;
+  --hint-size: 10.5px;
+}
+
+.dock[data-size="small"] {
+  --side-width: 116px;
+  --tile-width: 80px;
+  --tile-height: 54px;
+  --slot-height: 36px;
+  --primary-height: 44px;
+  --slot-pad: 5px 8px;
+  --slot-radius: 11px;
+  --icon-box: 22px;
+  --icon-radius: 7px;
+  --icon-glyph: 15px;
+  --dock-pad: 5px;
+  --dock-gap: 4px;
+  --dock-radius: 16px;
+  --label-size: 12px;
+  --hint-size: 10px;
+}
+
+.dock[data-size="large"] {
+  --side-width: 156px;
+  --tile-width: 112px;
+  --tile-height: 76px;
+  --slot-height: 50px;
+  --primary-height: 64px;
+  --slot-pad: 9px 10px;
+  --slot-radius: 15px;
+  --icon-box: 30px;
+  --icon-radius: 10px;
+  --icon-glyph: 20px;
+  --dock-pad: 7px;
+  --dock-gap: 6px;
+  --dock-radius: 22px;
+  --label-size: 13px;
+  --hint-size: 11px;
+}
+
 /* Leaving is quick and plain (get out of the way); arriving uses a spring (see [data-open]). */
 .dock {
   display: flex;
-  gap: 6px;
-  padding: 7px;
-  border-radius: 22px;
+  gap: var(--dock-gap);
+  padding: var(--dock-pad);
+  border-radius: var(--dock-radius);
+  font-size: var(--label-size);
   opacity: 0;
   pointer-events: none;
   transition:
@@ -115,12 +171,16 @@
     opacity 160ms ease-out;
 }
 
+/* Centred on its edge with inset + auto margins, not 50% + translate: an offset of 50%
+   would cap the dock at half the viewport, so a full dock shrank off-centre. */
 .dock--right,
 .dock--left {
-  top: 50%;
+  inset-block: 16px;
   flex-direction: column;
-  width: 156px;
-  translate: 0 -50%;
+  width: var(--side-width);
+  height: fit-content;
+  max-height: calc(100vh - 32px);
+  margin-block: auto;
 }
 
 .dock--right {
@@ -135,9 +195,11 @@
 
 .dock--bottom {
   bottom: 16px;
-  left: 50%;
+  inset-inline: 16px;
   flex-direction: row;
-  translate: -50% 0;
+  width: fit-content;
+  max-width: calc(100vw - 32px);
+  margin-inline: auto;
   transform: translateY(28px) scale(0.96);
 }
 
@@ -148,11 +210,12 @@
   display: flex;
   gap: 10px;
   align-items: center;
-  min-height: 50px;
-  padding: 9px 10px;
+  flex-shrink: 0;
+  min-height: var(--slot-height);
+  padding: var(--slot-pad);
   color: var(--dock-fg);
   background: var(--dock-raised);
-  border-radius: 15px;
+  border-radius: var(--slot-radius);
   box-shadow: var(--dock-slot-shadow);
   transition:
     transform 260ms var(--dock-spring),
@@ -171,13 +234,18 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  font-size: 16px;
+  width: var(--icon-box);
+  height: var(--icon-box);
+  font-size: calc(var(--icon-glyph) - 2px);
   line-height: 1;
-  border-radius: 10px;
+  border-radius: var(--icon-radius);
   background: color-mix(in oklab, var(--slot-color) 16%, transparent);
   transition: background 140ms ease-out;
+}
+
+.slot__icon svg {
+  width: var(--icon-glyph);
+  height: var(--icon-glyph);
 }
 
 .slot__text {
@@ -194,14 +262,14 @@
 }
 
 .slot__hint {
-  font-size: 11px;
+  font-size: var(--hint-size);
   font-weight: 400;
   color: var(--dock-muted);
 }
 
 /* Quick Save is the one primary target: the only ink surface in the dock. */
 .slot--primary {
-  min-height: 64px;
+  min-height: var(--primary-height);
   color: var(--dock-on-ink);
   background: var(--dock-ink);
 }
@@ -218,8 +286,8 @@
   flex-direction: column;
   justify-content: center;
   gap: 6px;
-  width: 112px;
-  min-height: 76px;
+  width: var(--tile-width);
+  min-height: var(--tile-height);
   text-align: center;
 }
 

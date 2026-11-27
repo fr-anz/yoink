@@ -64,7 +64,7 @@ const NO_CATEGORIES: UserCategory[] = [];
 
 /** Item drags (cards) are internal moves, not new captures. */
 const isExternalDrag = (e: DragEvent) =>
-  !e.dataTransfer.types.some((t) => t === ITEM_DRAG_TYPE || t.startsWith("application/x-extdrop"));
+  !e.dataTransfer.types.some((t) => t === ITEM_DRAG_TYPE || t.startsWith("application/x-yoink"));
 
 /** The thumbnail of a card, the element the viewer grows from and shrinks back into. */
 const cardHero = (id: string) =>

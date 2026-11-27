@@ -11,7 +11,7 @@ import type { SavedItem, UserCategory } from "../../types/vault";
 
 const MAX_PAPERS = 3;
 /** A folder being dragged to a new place (the order is the dock's slot order too). */
-const CATEGORY_DRAG_TYPE = "application/x-extdrop-category";
+const CATEGORY_DRAG_TYPE = "application/x-yoink-category";
 
 /** Newest preview hashes per category id (plus `inbox` for unfiled items). */
 export function folderPreviews(items: readonly SavedItem[]): Map<string, string[]> {

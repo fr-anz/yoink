@@ -102,11 +102,14 @@ export interface UserCategory {
 /** Category fields cached in `chrome.storage.local` so the dock renders without IndexedDB. */
 export type DockCategory = Pick<UserCategory, "id" | "name" | "icon" | "color">;
 
+export type DockSize = "small" | "medium" | "large";
+
 export interface AppSettings {
   dock: {
     enabled: boolean;
     edge: "right" | "left" | "bottom";
     activation: "drag" | "alt";
+    size: DockSize;
   };
   /** Hostnames where the floating dock never appears (subdomains included). */
   blocklist: string[];

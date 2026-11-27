@@ -5,7 +5,7 @@ import type { AppSettings } from "../types/vault";
 export const MAX_DOCK_CATEGORIES = 5;
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  dock: { enabled: true, edge: "right", activation: "drag" },
+  dock: { enabled: true, edge: "right", activation: "drag", size: "medium" },
   blocklist: [],
   theme: "system",
   hiddenTypes: [],

@@ -23,7 +23,7 @@ const WEBP = strToU8("RIFF\0\0\0\0WEBPVP8 thumb");
 
 const SETTINGS: AppSettings = {
   ...DEFAULT_SETTINGS,
-  dock: { enabled: true, edge: "left", activation: "alt" },
+  dock: { enabled: true, edge: "left", activation: "alt", size: "large" },
   blocklist: ["figma.com"],
   theme: "dark",
   hiddenTypes: ["video"],
@@ -256,6 +256,20 @@ test("invalid archives are rejected with a readable error and change nothing", a
   expect(await target.items.count()).toBe(0);
   expect(await target.blobs.count()).toBe(0);
   expect(await target.categories.count()).toBe(0);
+});
+
+test("backups made before the rename to yoink! still import", async () => {
+  const source = freshVault();
+  await seed(source);
+  const legacy = await tamper(await exportVault(source, SETTINGS), (f) => {
+    const json = JSON.parse(new TextDecoder().decode(f["vault.json"]));
+    expect(json.format).toBe("yoink-vault");
+    json.format = "extdrop-vault";
+    f["vault.json"] = strToU8(JSON.stringify(json));
+  });
+  const target = freshVault();
+  await importVault(target, legacy);
+  expect(await target.items.count()).toBe(await source.items.count());
 });
 
 test("backup file names carry the export date", () => {

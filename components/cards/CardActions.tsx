@@ -38,7 +38,7 @@ export interface CardContext {
 }
 
 /** MIME type used to drag saved items onto sidebar categories; the data is newline-separated ids. */
-export const ITEM_DRAG_TYPE = "application/x-extdrop-item";
+export const ITEM_DRAG_TYPE = "application/x-yoink-item";
 
 export const readDraggedItemIds = (dt: DataTransfer): string[] =>
   dt.getData(ITEM_DRAG_TYPE).split("\n").filter(Boolean);

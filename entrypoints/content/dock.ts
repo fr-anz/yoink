@@ -125,6 +125,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     settings = next;
     root.dataset.theme = next.theme;
     dock.className = `dock dock--${next.dock.edge}`;
+    dock.dataset.size = next.dock.size;
     const key = JSON.stringify(next.pinnedDockCategories);
     if (key !== slotsKey) {
       slotsKey = key;
