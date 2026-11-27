@@ -1,6 +1,6 @@
 # Future Features
 
-Ideas we have decided are worth building later, and why. They come from comparing ExtDrop with the products closest to it: Magpie (magpie.ee), Keepsake, getmagpie, Stash, Tuck and Karakeep. See `MARKET_COMPETITIVE_ANALYSIS.md` for the wider market.
+Ideas we have decided are worth building later, and why. They come from comparing yoink! with the products closest to it: Magpie (magpie.ee), Keepsake, getmagpie, Stash, Tuck and Karakeep. See `MARKET_COMPETITIVE_ANALYSIS.md` for the wider market.
 
 Nothing here is promised in the store listing until it ships.
 

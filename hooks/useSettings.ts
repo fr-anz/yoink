@@ -10,7 +10,7 @@ import {
 import type { AppSettings } from "../types/vault";
 
 /** Read before first paint by `public/theme-boot.js`; keep the key in sync. */
-const THEME_CACHE_KEY = "extdrop-theme";
+const THEME_CACHE_KEY = "yoink-theme";
 const darkQuery = () => matchMedia("(prefers-color-scheme: dark)");
 
 /** Put the `dark` class on <html> for an explicit or system theme. */

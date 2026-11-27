@@ -12,6 +12,7 @@ import { chromium, type BrowserContext, type Locator, type Page, type Worker } f
 
 import { IMAGES, startServer } from "./fixtures";
 import type { MediaBlob, SavedItem } from "../types/vault";
+import { mapLimit } from "../lib/async";
 
 setDefaultTimeout(30_000);
 
@@ -31,9 +32,9 @@ type Blobs = Array<Omit<MediaBlob, "blob">>;
 async function vault(): Promise<{ items: SavedItem[]; blobs: Blobs }> {
   return sw.evaluate(async () => {
     const dbs = await indexedDB.databases();
-    if (!dbs.some((d) => d.name === "extdrop-vault")) return { items: [], blobs: [] };
+    if (!dbs.some((d) => d.name === "yoink-vault")) return { items: [], blobs: [] };
     return new Promise((res, rej) => {
-      const open = indexedDB.open("extdrop-vault");
+      const open = indexedDB.open("yoink-vault");
       open.addEventListener("error", () => rej(open.error));
       open.addEventListener("success", () => {
         const tx = open.result.transaction(["items", "blobs"]);
@@ -74,9 +75,9 @@ const center = async (locator: Locator) => {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
 
-const dock = () => page.locator('extdrop-dock .dock[data-open="true"]');
+const dock = () => page.locator('yoink-dock .dock[data-open="true"]');
 const toast = (text: string | RegExp) =>
-  page.locator("extdrop-dock .toast", { hasText: text }).waitFor({ timeout: 15_000 });
+  page.locator("yoink-dock .toast", { hasText: text }).waitFor({ timeout: 15_000 });
 
 /** Real mouse drag: press on `source`, wait for the dock, release over a slot (Quick Save by default). */
 async function dragToDock(source: Locator, slotId = "quick") {
@@ -152,7 +153,7 @@ beforeAll(async () => {
   extensionId = new URL(sw.url()).host;
   page = await ctx.newPage();
   await page.goto(site.pageUrl);
-  await page.locator("extdrop-dock").waitFor({ state: "attached" });
+  await page.locator("yoink-dock").waitFor({ state: "attached" });
 });
 
 afterAll(async () => {
@@ -256,7 +257,7 @@ describe("floating dock capture", () => {
     // A thumbnail linking to a video saves the video (the thumbnail becomes its preview).
     await toast("Saved to Videos");
     expect((await vault()).items).toHaveLength(before + 1);
-    await page.locator("extdrop-dock .toast__action").click();
+    await page.locator("yoink-dock .toast__action").click();
     await toast("Removed");
     expect((await vault()).items).toHaveLength(before);
   });
@@ -896,7 +897,7 @@ describe("dashboard, categories and rules", () => {
 
 const shadowRoot = () =>
   page.evaluate(() => {
-    const root = document.querySelector("extdrop-dock")?.shadowRoot;
+    const root = document.querySelector("yoink-dock")?.shadowRoot;
     return {
       theme: root?.querySelector<HTMLElement>(".root")?.dataset.theme,
       dockClass: root?.querySelector(".dock")?.className,
@@ -925,7 +926,7 @@ describe("settings, theme and backup", () => {
     await settings.waitForFunction(() => document.documentElement.classList.contains("dark"));
     await page.waitForFunction(
       () =>
-        document.querySelector("extdrop-dock")?.shadowRoot?.querySelector<HTMLElement>(".root")
+        document.querySelector("yoink-dock")?.shadowRoot?.querySelector<HTMLElement>(".root")
           ?.dataset.theme === "dark",
     );
     await settings.screenshot({ path: `${ARTIFACTS}/settings-dark.png`, fullPage: true });
@@ -940,14 +941,42 @@ describe("settings, theme and backup", () => {
       .getByRole("radio", { name: "Left" })
       .click();
     await page.waitForFunction(
-      () =>
-        document.querySelector("extdrop-dock")?.shadowRoot?.querySelector(".dock--left") !== null,
+      () => document.querySelector("yoink-dock")?.shadowRoot?.querySelector(".dock--left") !== null,
     );
     expect((await shadowRoot()).dockClass).toContain("dock--left");
-    await settings
-      .getByRole("radiogroup", { name: "Dock edge" })
-      .getByRole("radio", { name: "Right" })
-      .click();
+
+    // Every edge centres the dock along that edge, at every size.
+    const dockCentreOffset = () =>
+      page.evaluate(() => {
+        // Layout box, not getBoundingClientRect: the closed dock's slide-in transform is
+        // still transitioning between edges.
+        const el = document
+          .querySelector("yoink-dock")
+          ?.shadowRoot?.querySelector<HTMLElement>(".dock");
+        const vw = document.documentElement.clientWidth;
+        const vh = document.documentElement.clientHeight;
+        return el!.classList.contains("dock--bottom")
+          ? el!.offsetLeft + el!.offsetWidth / 2 - vw / 2
+          : el!.offsetTop + el!.offsetHeight / 2 - vh / 2;
+      });
+    const pick = async (group: string, name: string, selector: string) => {
+      await settings.getByRole("radiogroup", { name: group }).getByRole("radio", { name }).click();
+      await page.waitForFunction(
+        (sel) => document.querySelector("yoink-dock")?.shadowRoot?.querySelector(sel) !== null,
+        selector,
+      );
+    };
+    const combos = ["Left", "Bottom", "Right"].flatMap((edge) =>
+      ["Small", "Large", "Medium"].map((size) => ({ edge, size })),
+    );
+    // One setting at a time: each step reads the dock the previous click produced.
+    const offsets = await mapLimit(combos, 1, async ({ edge, size }) => {
+      await pick("Dock edge", edge, `.dock--${edge.toLowerCase()}`);
+      await pick("Dock size", size, `.dock[data-size="${size.toLowerCase()}"]`);
+      return { edge, size, offset: Math.abs(await dockCentreOffset()) };
+    });
+    expect(offsets.filter((o) => o.offset >= 1)).toEqual([]);
+    expect((await getStoredSettings()).dock).toMatchObject({ edge: "right", size: "medium" });
 
     await settings.getByLabel("Domain to block").fill("https://www.Example.org/some/page");
     await settings.getByRole("button", { name: "Block site" }).click();
@@ -1046,7 +1075,7 @@ describe("release hardening", () => {
   test("hostile text/html and a scripted SVG are stored inert and never execute", async () => {
     const panel = await ctx.newPage();
     await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
-    await panel.getByRole("heading", { name: "ExtDrop" }).waitFor();
+    await panel.getByRole("heading", { name: "yoink!" }).waitFor();
     await panel.evaluate(
       ({ html, svg }) => {
         const root = document.querySelector("#root > div")!;

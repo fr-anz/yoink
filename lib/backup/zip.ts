@@ -172,7 +172,7 @@ export async function importVault(
 ): Promise<ImportSummary> {
   const entries = await readZipEntries(file);
   const manifestEntry = entries.get("vault.json");
-  if (!manifestEntry) throw new BackupError("This ZIP is not an ExtDrop backup (no vault.json).");
+  if (!manifestEntry) throw new BackupError("This ZIP is not a yoink! backup (no vault.json).");
   let json: unknown;
   try {
     json = JSON.parse(await (await readZipEntry(file, manifestEntry)).text());

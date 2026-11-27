@@ -1,7 +1,9 @@
 import { ITEM_TYPES, type AppSettings, type SavedItem, type UserCategory } from "../../types/vault";
 import { BackupError } from "./zipfile";
 
-export const VAULT_FORMAT = "extdrop-vault";
+export const VAULT_FORMAT = "yoink-vault";
+/** Backups made before the rename to yoink! carry this format and still import. */
+export const LEGACY_VAULT_FORMAT = "extdrop-vault";
 export const VAULT_VERSION = 1;
 
 /** Settings worth carrying between installs (pinned dock slots are derived from categories). */
@@ -124,7 +126,13 @@ function settingsFrom(v: unknown): Partial<BackupSettings> {
     oneOf(["right", "left", "bottom"] as const)(dock.edge) &&
     oneOf(["drag", "alt"] as const)(dock.activation)
   )
-    out.dock = { enabled: dock.enabled, edge: dock.edge, activation: dock.activation };
+    out.dock = {
+      enabled: dock.enabled,
+      edge: dock.edge,
+      activation: dock.activation,
+      // Backups made before the size setting existed restore with the default size.
+      size: oneOf(["small", "medium", "large"] as const)(dock.size) ? dock.size : "medium",
+    };
   if (Array.isArray(v.blocklist) && v.blocklist.every(isStr)) out.blocklist = v.blocklist;
   if (oneOf(["system", "light", "dark"] as const)(v.theme)) out.theme = v.theme;
   if (Array.isArray(v.hiddenTypes) && v.hiddenTypes.every(oneOf(ITEM_TYPES)))
@@ -140,11 +148,11 @@ function settingsFrom(v: unknown): Partial<BackupSettings> {
 export function parseVaultFile(
   json: unknown,
 ): Omit<VaultFile, "settings"> & { settings: Partial<BackupSettings> } {
-  if (!isObj(json) || json.format !== VAULT_FORMAT)
-    throw new BackupError("This ZIP is not an ExtDrop backup (vault.json is missing or invalid).");
+  if (!isObj(json) || (json.format !== VAULT_FORMAT && json.format !== LEGACY_VAULT_FORMAT))
+    throw new BackupError("This ZIP is not a yoink! backup (vault.json is missing or invalid).");
   if (!isNum(json.version) || json.version > VAULT_VERSION)
     throw new BackupError(
-      `This backup was made by a newer version of ExtDrop (format ${String(json.version)}). Update the extension and try again.`,
+      `This backup was made by a newer version of yoink! (format ${String(json.version)}). Update the extension and try again.`,
     );
   const { items, categories, media } = json;
   if (!Array.isArray(items) || !Array.isArray(categories) || !Array.isArray(media))

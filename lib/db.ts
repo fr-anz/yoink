@@ -1,5 +1,6 @@
 import { Dexie, type EntityTable } from "dexie";
 
+import { mapLimit } from "./async";
 import { isActive } from "./library";
 import { sha256Hex } from "./media/hash";
 import { matchesRules } from "./rules/engine";
@@ -14,6 +15,10 @@ import type {
 
 export { isActive };
 
+export const VAULT_DB_NAME = "yoink-vault";
+/** The vault's IndexedDB name before the rename to yoink! (see `migrateLegacyVault`). */
+export const LEGACY_VAULT_DB_NAME = "extdrop-vault";
+
 export class VaultDB extends Dexie {
   items!: EntityTable<SavedItem, "id">;
   blobs!: EntityTable<MediaBlob, "hash">;
@@ -21,7 +26,7 @@ export class VaultDB extends Dexie {
   /** Derived caches (search index snapshot); safe to drop at any time. */
   meta!: EntityTable<MetaRecord, "key">;
 
-  constructor(name = "extdrop-vault") {
+  constructor(name = VAULT_DB_NAME) {
     super(name);
     this.version(1).stores({
       items:
@@ -35,7 +40,56 @@ export class VaultDB extends Dexie {
 
 export type MetaRecord = { key: "searchIndex"; value: SearchSnapshot };
 
+/** Blobs copied per transaction while migrating, so the whole vault never sits in memory. */
+const MIGRATE_BLOB_BATCH = 50;
+
+/**
+ * Move a vault saved under the pre-rename database name into `target`, then delete the old
+ * database. Copies only while `target` has no items, so it never merges over newer saves;
+ * `bulkPut` makes a rerun after an interruption safe. The derived `meta` cache is rebuilt.
+ *
+ * `target` may be the VIP handle from `db.on("ready")`: it reads tables with `table()`,
+ * because the `items`/`blobs` properties would wait for the open that is running this.
+ */
+export async function migrateLegacyVault(
+  target: Dexie,
+  legacyName = LEGACY_VAULT_DB_NAME,
+): Promise<boolean> {
+  if (!(await Dexie.exists(legacyName))) return false;
+  const legacy = new VaultDB(legacyName);
+  try {
+    const items = target.table<SavedItem, string>("items");
+    if ((await items.count()) === 0) {
+      const hashes = await legacy.blobs.toCollection().primaryKeys();
+      const batches = Array.from(
+        { length: Math.ceil(hashes.length / MIGRATE_BLOB_BATCH) },
+        (_, i) => hashes.slice(i * MIGRATE_BLOB_BATCH, (i + 1) * MIGRATE_BLOB_BATCH),
+      );
+      await mapLimit(batches, 1, async (keys) => {
+        const blobs = (await legacy.blobs.bulkGet(keys)).filter((b) => b !== undefined);
+        await target.table<MediaBlob, string>("blobs").bulkPut(blobs);
+      });
+      await target
+        .table<UserCategory, string>("categories")
+        .bulkPut(await legacy.categories.toArray());
+      // Items last: an item count of zero means the copy has not finished yet.
+      await items.bulkPut(await legacy.items.toArray());
+    }
+  } finally {
+    legacy.close();
+  }
+  await Dexie.delete(legacyName);
+  return true;
+}
+
 export const db = new VaultDB();
+// Runs before any other query on the shared vault. On failure the old database is kept,
+// so the next start tries again.
+db.on("ready", (vip) =>
+  migrateLegacyVault(vip).catch((error: unknown) =>
+    console.warn("Could not move the vault from its old database name", error),
+  ),
+);
 
 /**
  * Store a blob keyed by its SHA-256, or bump `refCount` if the same bytes are

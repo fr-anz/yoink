@@ -414,6 +414,19 @@ export function SettingsPage({
             ]}
           />
         </Row>
+        <Row label="Dock size">
+          <Segmented
+            label="Dock size"
+            value={settings.dock.size}
+            disabled={!settings.dock.enabled}
+            onChange={(size) => dock({ size })}
+            options={[
+              { value: "small", label: "Small" },
+              { value: "medium", label: "Medium" },
+              { value: "large", label: "Large" },
+            ]}
+          />
+        </Row>
         <Row
           label="Open the dock"
           hint="Holding Alt/Option avoids clashing with sites that use drag and drop."

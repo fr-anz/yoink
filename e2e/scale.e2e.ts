@@ -152,7 +152,7 @@ async function seed(page: Page) {
         });
       }
       await new Promise<void>((done, fail) => {
-        const open = indexedDB.open("extdrop-vault");
+        const open = indexedDB.open("yoink-vault");
         open.addEventListener("error", () => fail(open.error));
         open.addEventListener("success", () => {
           const tx = open.result.transaction(["items", "blobs"], "readwrite");

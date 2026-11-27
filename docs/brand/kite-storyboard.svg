@@ -1,0 +1,246 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="998" viewBox="0 0 1280 998" role="img" aria-labelledby="title desc">
+  <title id="title">yoink! picture stories: A fish out of water.</title>
+  <desc id="desc">A black cat spots a red paper koi kite on a craft website. A cursor drags the image to the Kites collection in the dock. At a worktable, the saved design guides a maker. Outdoors, the cat watches the finished fish fly.</desc>
+  <defs>
+    <style>
+      text { fill: #23272a; font-family: "IBM Plex Sans", sans-serif; }
+      .serif { font-family: "IBM Plex Serif", Georgia, serif; font-weight: 600; }
+      .mono { font-family: "IBM Plex Mono", monospace; font-weight: 500; }
+      .cap { font-size: 15px; letter-spacing: 2px; }
+      .line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+    <clipPath id="frame"><rect width="580" height="292" rx="5"/></clipPath>
+    <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#253a44" opacity=".28"/>
+      <circle cx="4" cy="4" r=".7" fill="#253a44" opacity=".23"/>
+    </pattern>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
+      <path d="M2 0v8" stroke="#182c32" stroke-width="1.5" opacity=".3"/>
+    </pattern>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".74" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <g id="eyes" transform="rotate(-6 33 32)">
+      <g fill="white">
+        <ellipse cx="23" cy="32" rx="7.4" ry="8.2"/>
+        <ellipse cx="44" cy="31" rx="6.8" ry="7.6"/>
+        <path d="M31.3 39.4Q34.2 38.2 37.1 39.2C38 39.6 36.3 42.8 34.6 43Q33.1 43 31.1 40.7Q30.5 39.8 31.3 39.4Z"/>
+      </g>
+      <g fill="#18181b"><ellipse cx="25.7" cy="30.7" rx="3.5" ry="4.5"/><ellipse cx="46.4" cy="29.8" rx="3.2" ry="4.1"/></g>
+    </g>
+    <g id="cat" fill="#18181b">
+      <path fill="white" d="M4.4 47.5 9 42l44-5 5 9-5 6-11 1-4 .3-15 .9-4 1-13-4Z"/>
+      <g stroke="white" stroke-width="2" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M5.7 27.5C4.9 22.8 4.1 11.1 7.2 9.9C9.8 8.8 18.1 14 22.1 16.9C28 14.5 34 13.7 39.6 14.8C43.1 10.6 50.1 4.3 53 5.3C55.8 6.3 55.8 17.4 55.4 22.2C60.9 29.3 63 38.4 59.1 45.2Q58.3 46.9 56.6 48.8C55.4 43.6 51.5 41 47.1 41.7C40.7 42.6 38.4 48.1 39.5 53.8C34.5 55.3 28.2 55.9 23.7 55.1C24.2 49 20.8 44.6 15.4 44C10.7 43.4 6.6 46 5.1 50.2C1.2 45.3 1.3 35.1 5.7 27.5Z"/>
+        <path d="M5.3 54.6C5.5 49.2 9.6 46 14.2 46.5C18.7 46.8 21.8 50.9 21.1 55.4Q20.6 60.1 15.5 59.6Q16 58.3 15.7 56.4Q15.5 55.6 15.1 56.5L13.9 59.8Q11.9 60.5 10.2 59.6Q10.9 57.8 10.5 56.1Q10.3 55.4 9.9 56.2L8.8 59Q5.1 58.8 5.3 54.6Z"/>
+        <path d="M41.8 51.5C41.7 47.4 44.4 44.4 48 44.1C52 43.6 55.1 46.8 55.3 51.3Q55.7 55.2 51.8 56Q51.9 54.4 51.3 53.2Q50.9 52.3 50.7 53.4L50.4 56.6Q48.6 57.5 47 56.9Q47.2 55.1 46.6 53.9Q46.2 53.1 46.1 54L45.7 56.7Q41.9 56.2 41.8 51.5Z"/>
+      </g>
+      <use xlink:href="#eyes"/>
+    </g>
+    <g id="name" fill="none" stroke="#18181b" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 20v12q0 10 9 10t9-10V20m0 14v10q0 13-14 13 M53 31q0-11-9-11t-9 11 9 11 9-11Z M63 21v21 M74 42V21m0 10q0-11 9-11t9 11v11 M103 8v34m1-10 12-12m-10 10 12 12 M133 9l-3 22"/>
+      <g fill="#18181b" stroke="none"><circle cx="63" cy="10" r="3"/><circle cx="129" cy="41" r="3.4"/></g>
+    </g>
+    <!-- The same woodcut fish is the reference, the work in progress and the kite. -->
+    <g id="fish" stroke-linejoin="round">
+      <path d="M175 49Q203 41 216 50T248 48Q233 64 218 57T176 56Z" fill="#d95339"/>
+      <path d="M177 55Q197 57 209 71T243 77Q229 87 214 78T177 62Z" fill="#f7c563"/>
+      <path d="M137 47Q161 33 179 27L174 48 189 62Q164 67 140 60Z" fill="#285859"/>
+      <path d="M153 48l21-14m-16 19 18 4" class="line" stroke="#b5d3b5" stroke-width="2.3"/>
+      <path d="M71 24Q86 9 103 7L99 21 111 20 99 33Z" fill="#e59a43"/>
+      <path d="M11 52C21 22 61 11 94 21Q119 27 151 49L153 57C124 60 104 78 75 81C45 84 23 75 13 62L19 58Z" fill="#d95339"/>
+      <path d="M13 62Q52 77 95 66L151 54l2 3Q126 60 104 73Q48 97 13 62Z" fill="#f6bc72"/>
+      <path d="M54 22Q69 48 60 79" fill="none" stroke="#fff1d8" stroke-width="5"/>
+      <path d="M72 23q17 6 7 18m13-12q16 6 7 17m13-10q13 4 7 13M67 43q18 5 8 20m15-18q17 5 8 18m12-16q15 4 8 14m-35 2q11 4 5 10" class="line" stroke="#fff1d8" stroke-width="4"/>
+      <path d="M81 62q6 19 27 26l-3-15 8-1-26-13Z" fill="#286560"/>
+      <path d="M86 64l16 16" stroke="#b9d7b5" stroke-width="2"/>
+      <circle cx="37" cy="43" r="13.5" fill="#fff4dc"/>
+      <circle cx="34.5" cy="42.5" r="7.5" fill="#222b32"/>
+      <circle cx="32.5" cy="40" r="2.2" fill="#fff4dc"/>
+      <path d="M17 58q6 4 12-1" class="line" stroke="#663835" stroke-width="2.8"/>
+      <path d="M15 61q68-14 137-8" class="line" stroke="#663835" stroke-width="1.2" stroke-dasharray="3 3" opacity=".55"/>
+    </g>
+    <g id="folder" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" fill="none">
+      <path d="M2 20V5q0-2 2-2h7l3 4h11q2 0 2 2v12q0 2-2 2H5q-3 0-3-3Z"/>
+    </g>
+    <g id="sprig" fill="none" stroke="#315853" stroke-linecap="round">
+      <path d="M0 1q1-25 14-47M4-18q-9-3-13-17M7-26q9 0 14-8" stroke-width="2.8"/>
+      <path d="M13-46q-6-8 0-18 9 8 0 18ZM-8-35q-9-1-10-10 9-1 10 10Zm27 3q3-9 12-11 1 9-12 11Z" fill="#315853" stroke="none"/>
+    </g>
+  </defs>
+
+  <rect width="1280" height="998" fill="#faf4e7"/>
+  <g transform="translate(48 0)">
+    <text y="43" class="mono cap">PICTURE STORIES <tspan fill="#ad462e">/</tspan> NO. 01</text>
+    <text y="107" class="serif" font-size="62" letter-spacing="-2.8">A fish out of water<tspan fill="#bf5034">.</tspan></text>
+    <use xlink:href="#cat" transform="translate(988 42) scale(.86)"/>
+    <use xlink:href="#name" transform="translate(1050 42) scale(.96)"/>
+  </g>
+
+  <!-- 01. A page worth a second look. -->
+  <g transform="translate(48 140)">
+    <g clip-path="url(#frame)">
+      <rect width="580" height="292" fill="#b2cec0"/>
+      <path d="M-30 0h125L-6 168Zm173 0h67L19 292h-63Z" fill="#d8e2c7"/>
+      <path d="M502 0h78v292H367Z" fill="url(#dots)"/>
+      <path d="m0 247 580-41v86H0Z" fill="#8cad9f"/>
+      <path d="M153 292l-53-34L504 69l98 107v116Z" fill="#73968b"/>
+      <g transform="translate(107 46) rotate(-5 205 100)">
+        <rect x="5" y="7" width="411" height="207" rx="9" fill="#315853"/>
+        <rect width="411" height="207" rx="9" fill="#fff7e6" stroke="#273b3c" stroke-width="3"/>
+        <path d="M1 25h409" stroke="#273b3c" stroke-width="2"/>
+        <g fill="#526c63"><circle cx="14" cy="13" r="3.4"/><circle cx="25" cy="13" r="3.4"/><circle cx="36" cy="13" r="3.4"/></g>
+        <text x="204" y="18" class="mono" text-anchor="middle" font-size="11" letter-spacing=".7">the windy workshop</text>
+        <text x="19" y="57" class="mono" font-size="11" letter-spacing="1.7">FIELD GUIDE / 07</text>
+        <text x="16" y="95" class="serif" font-size="31" letter-spacing="-1.4">Make a</text>
+        <text x="16" y="128" class="serif" font-size="31" letter-spacing="-1.4">paper koi.</text>
+        <path d="M18 151h105m-105 9h84m-84 9h68" stroke="#bac0ad" stroke-width="3"/>
+        <rect x="158" y="36" width="241" height="159" rx="3" fill="#f5cf88"/>
+        <circle cx="294" cy="110" r="60" fill="#ffe8ac"/>
+        <use xlink:href="#fish" transform="translate(165 57) rotate(-8 112 48) scale(.94)"/>
+        <path d="m211 118 33 28 30-38m-30 38q10 23 4 49" class="line" stroke="#786147" stroke-width="1.3"/>
+      </g>
+      <path d="m0 261 195 18-4 23H0Z" fill="#315853"/>
+      <use xlink:href="#cat" transform="translate(6 158) rotate(5 60 50) scale(1.86)"/>
+      <path d="m73 156 4-18m8 22 10-12m-35 5-3-10" class="line" stroke="#fff6da" stroke-width="4"/>
+    </g>
+    <text x="0" y="334" class="mono" font-size="18" fill="#a4412b">01 /</text>
+    <text x="65" y="335" class="serif" font-size="31" letter-spacing="-1">Hang on. A flying fish?</text>
+    <text y="365" font-size="19">That paper koi is too good to scroll past.</text>
+  </g>
+
+  <!-- 02. Follow the gesture across the gutter toward the dock. -->
+  <g transform="translate(652 140)">
+    <g clip-path="url(#frame)">
+      <rect width="580" height="292" fill="#314b60"/>
+      <path d="M-10 297Q189 65 462-12H284Q125 26-13 170Z" fill="#3a586c"/>
+      <path d="M-5 299Q196 64 462-12" stroke="#59737c" stroke-width="2" fill="none"/>
+      <path d="M0 28q43-18 93-18M-8 41q38-16 73-16m39 218q114-23 167-63" class="line" stroke="#64828b" stroke-width="2.5"/>
+      <path d="M126 253C279 278 266 156 373 174Q425 188 467 168" class="line" stroke="#f8d99b" stroke-width="3.5" stroke-dasharray="3 9"/>
+      <!-- Leaping pose: the eye shapes stay the same; it is the paw, not the mouth, that reaches. -->
+      <g fill="#18181b" stroke="#f6ecd5" stroke-width="3" stroke-linejoin="round" paint-order="stroke fill">
+        <path d="M102 200C67 202 52 195 35 170C19 144 3 159 11 176C28 212 59 229 94 225L80 239Q64 253 72 260Q81 267 100 254L124 239Q169 250 202 220L244 189Q255 178 248 172Q240 165 226 173L199 185Q184 165 149 179Z"/>
+        <path d="M132 211Q136 195 149 180Q148 168 150 145Q152 140 168 148L179 154Q192 148 203 147L222 128Q229 123 230 132L231 158Q248 177 241 195Q234 214 208 221Q164 231 147 220Z"/>
+        <path d="M169 226Q194 215 214 205L255 183Q270 176 274 186Q278 196 263 203L220 228Q196 243 174 241"/>
+      </g>
+      <use xlink:href="#eyes" transform="translate(145 135) rotate(-10 48 45) scale(1.55)"/>
+      <path d="m262 186 4 6m-10-2 4 6M74 273l-21 9m4-24-18 5" class="line" stroke="#f6ecd5" stroke-width="2.6"/>
+      <g transform="translate(231 43) rotate(8 95 65)">
+        <rect x="4" y="6" width="189" height="122" rx="6" fill="#233644"/>
+        <rect width="189" height="122" rx="6" fill="#fff3d9"/>
+        <rect x="7" y="7" width="175" height="108" rx="2" fill="#f5cf88"/>
+        <use xlink:href="#fish" transform="translate(11 20) scale(.70)"/>
+      </g>
+      <rect x="457" y="31" width="104" height="228" rx="27" fill="#253946"/>
+      <rect x="453" y="25" width="104" height="228" rx="27" fill="#f9f2df"/>
+      <rect x="465" y="37" width="80" height="69" rx="16" fill="#2b3338"/>
+      <path d="M505 55v32m-16-16h32" class="line" stroke="#fcf1d7" stroke-width="4"/>
+      <rect x="465" y="114" width="80" height="90" rx="15" fill="#f3c36d"/>
+      <use xlink:href="#folder" transform="translate(487 126) scale(1.25)" color="#34322b"/>
+      <text x="505" y="185" text-anchor="middle" font-size="17" font-weight="600">Kites</text>
+      <path d="M490 228h30" class="line" stroke="#c1bcae" stroke-width="4"/>
+      <path d="m470 135-2 36 11-8 8 14 7-4-8-13 14-2Z" fill="#20272c" stroke="#fff4d9" stroke-width="2.7" stroke-linejoin="round"/>
+      <path d="m445 151-12-7m13 19-16 1" class="line" stroke="#f5c577" stroke-width="3.5"/>
+    </g>
+    <text y="334" class="mono" font-size="18" fill="#a4412b">02 /</text>
+    <text x="65" y="335" class="serif" font-size="31" letter-spacing="-1">One little pounce.</text>
+    <text y="365" font-size="19">Drag the image onto Kites in the dock. Saved.</text>
+  </g>
+
+  <!-- 03. The reference is open beside the actual work. -->
+  <g transform="translate(48 552)">
+    <g clip-path="url(#frame)">
+      <rect width="580" height="292" fill="#edc180"/>
+      <path d="m0 172 580-85v9L0 181Zm0 111 580-87v4L0 289Z" fill="#d6a66a"/>
+      <path d="M16 65q99-15 161-19m284 11 100-14m-410 149 109-15m190 87 102-16" class="line" stroke="#c59b63" stroke-width="2"/>
+      <g transform="translate(30 30) rotate(-6 115 80)">
+        <path d="M7 152h212l28 34-240 9-21-16Z" fill="#b78b57"/>
+        <rect x="4" y="3" width="216" height="151" rx="8" fill="#414e4d"/>
+        <rect width="216" height="151" rx="8" fill="#293f44"/>
+        <rect x="8" y="8" width="200" height="133" rx="3" fill="#fcf4e0"/>
+        <use xlink:href="#folder" transform="translate(17 18) scale(.65)" color="#965232"/>
+        <text x="45" y="33" font-size="18" font-weight="600">Kites</text>
+        <rect x="17" y="44" width="181" height="88" rx="4" fill="#f4d392"/>
+        <use xlink:href="#fish" transform="translate(31 51) scale(.63)"/>
+        <path d="M0 150h216l14 19q2 4-4 5H-10q-5 0-3-4Z" fill="#7c9390" stroke="#293f44" stroke-width="2"/>
+        <path d="M82 155h48l4 8H78Z" fill="#a3b2a6"/>
+      </g>
+      <!-- Bamboo spars and paper on the work mat. -->
+      <g transform="translate(255 65) rotate(10 150 90)">
+        <path d="m4 5 286-3 7 164-297 2Z" fill="#b48e57"/>
+        <path d="m0 0 286-3 7 164-297 2Z" fill="#71938a"/>
+        <path d="M8 141H281M14 150V9" fill="none" stroke="#c1c6a4" stroke-width="1.8"/>
+        <path d="M23 145v-7m13 7v-4m13 4v-7m13 7v-4m13 4v-7m13 7v-4m13 4v-7m13 7v-4m13 4v-7m13 7v-4m13 4v-7m13 7v-4m13 4v-7m13 7v-4m13 4v-7m13 7v-4m13 4v-7m13 7v-4m13 4v-7" stroke="#d2d3b5" stroke-width="1.5"/>
+        <use xlink:href="#fish" transform="translate(16 13) scale(1.05)"/>
+        <path d="m29 77 174-12m-116-38-5 75" class="line" stroke="#826444" stroke-width="4.5"/>
+        <path d="m29 76 174-12m-116-38-5 75" class="line" stroke="#f9da9f" stroke-width="2.5"/>
+        <path d="m79 68 9 8m-9-1 10-7" class="line" stroke="#f8f1d8" stroke-width="2"/>
+      </g>
+      <path d="M289 36q49-30 77-4t62 2" class="line" stroke="#ab7b54" stroke-width="3"/>
+      <g transform="translate(454 21) rotate(-10)">
+        <path d="m-12 1 0 24q16 9 33 0V1Z" fill="#f7efc9" stroke="#665845" stroke-width="2"/>
+        <path d="M-11 6q13 5 30 1m-29 6q14 5 28 1m-28 5q16 6 27 2" class="line" stroke="#b79760" stroke-width="2"/>
+        <ellipse cx="4" cy="1" rx="19" ry="6" fill="#c59153" stroke="#665845" stroke-width="2"/>
+        <ellipse cx="4" cy="1" rx="4.5" ry="1.7" fill="#665845"/>
+      </g>
+      <g transform="translate(151 236) rotate(-14)">
+        <path d="M0 0 99-12Q99-8 89-5L9 9Zm7 3 94 20q-6 6-19 2L4 12Z" fill="#e4e4cc" stroke="#455453" stroke-width="2.4"/>
+        <path d="M8 6q-20-18-38-17-21 2-12 15 9 12 49 2Zm0 2q-22 3-28 14-7 15 7 16 14 1 21-30Z" fill="none" stroke="#af4b37" stroke-width="8"/>
+        <circle cx="9" cy="7" r="3.5" fill="#455453"/>
+      </g>
+      <path d="m375 253 138 21" class="line" stroke="#ad7e4e" stroke-width="6"/>
+      <path d="m375 250 138 21" class="line" stroke="#e56a48" stroke-width="6"/>
+      <path d="m355 247 20 3" class="line" stroke="#e9e0c2" stroke-width="7"/>
+      <path d="M353 243q-11-5-20 0 7 9 21 8Z" fill="#304555"/>
+    </g>
+    <text y="334" class="mono" font-size="18" fill="#a4412b">03 /</text>
+    <text x="65" y="335" class="serif" font-size="31" letter-spacing="-1">Back at the worktable.</text>
+    <text y="365" font-size="19">Open Kites. Match the scales, tie the spars, add a tail.</text>
+  </g>
+
+  <!-- 04. The fish escapes the screen. -->
+  <g transform="translate(652 552)">
+    <g clip-path="url(#frame)">
+      <rect width="580" height="292" fill="#9ccacf"/>
+      <circle cx="420" cy="59" r="39" fill="#ffe4a0"/>
+      <path d="M-32 84q14-29 45-23 9-26 36-25 24 0 34 18 31-3 47 15Z M374 134q19-25 46-19 14-21 36-18 16 1 27 15 40-5 62 11Z" fill="#e2ead6"/>
+      <path d="M-12 97q49-3 93-16m344 60 60-5m-29-2 34-2M12 165q60-7 87-24m160-107q29-9 52-9m-43 15 29-5" class="line" stroke="#edf1d8" stroke-width="3"/>
+      <path d="M-4 253q128-97 260-45t328-32v122H-4Z" fill="#7ca59c"/>
+      <path d="M-4 257q125-83 250-44t338-32v117H-4Z" fill="url(#dots)"/>
+      <g fill="#f9e4b4">
+        <path d="M368 210v-11l9-8 9 5v11Zm26-6v-10l8-7 8 4v11Zm71-11v-11l8-8 9 4v12Z"/>
+        <path d="m366 199 11-10 11 6m4-1 10-9 10 5m51-8 10-10 11 5" stroke="#ac5840" stroke-width="3" fill="none"/>
+      </g>
+      <path d="M-4 255q153-15 255-34t333-15v89H-4Z" fill="#acc095"/>
+      <path d="M-4 272q150-50 289-25t299-8v53H-4Z" fill="#678e77"/>
+      <path d="M-4 272q150-50 289-25t299-8v53H-4Z" fill="url(#hatch)"/>
+      <g transform="translate(116 10) rotate(-16 117 60) scale(1.17)">
+        <path d="m42 61 35 48 40-54m-40 54Q142 164 216 208" class="line" stroke="#45544f" stroke-width="1.7"/>
+        <use xlink:href="#fish"/>
+      </g>
+      <!-- The taut bridle softens into a loose length of line at the maker's wrist. -->
+      <path d="M414 209Q442 222 476 228q22 8 12 20t-12 26q3 11 16 10" class="line" stroke="#45544f" stroke-width="2"/>
+      <g transform="translate(439 201) rotate(-12 60 48)">
+        <path d="M53 61Q43 61 37 48L22 29Q16 16 24 15q5-1 12 10L48 37 36 9q-2-8 4-9 5-1 9 7l10 18-3-16q-2-7 4-8 6 0 8 7l7 20 1-10q0-6 5-6 6 0 7 9l4 22 12 14-28 26Z" fill="#ce8a65" stroke="#533f3b" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="m32 19 37-10 7 17-37 10Z" fill="#faf0c8" stroke="#625344" stroke-width="2"/>
+        <path d="m38 18 7 15m2-17 7 14m1-16 7 14m2-16 6 13" stroke="#c8b587" stroke-width="2"/>
+        <path d="M43 45q-9-8-13-17-3-8 3-11 5-2 10 6l8 8q12-4 22 7" fill="#df9b72" stroke="#533f3b" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="m66 69 28-25 51 27 3 56-60-19Z" fill="#315963" stroke="#2b4347" stroke-width="3"/>
+        <path d="m68 68 26-22 11 6-30 25Z" fill="#eee7c7"/>
+        <path d="m77 76 26-20m-16 35 34-27" class="line" stroke="#72a1a0" stroke-width="3"/>
+      </g>
+      <use xlink:href="#sprig" transform="translate(23 304) rotate(-15) scale(1.45)"/>
+      <use xlink:href="#cat" transform="translate(48 218) rotate(-9 43 42) scale(1.42)"/>
+      <path d="M0 290q78-39 162-13t187 12l-1 15H0Z" fill="#42685c"/>
+      <use xlink:href="#sprig" transform="translate(145 310) rotate(23) scale(.8)"/>
+    </g>
+    <text y="334" class="mono" font-size="18" fill="#a4412b">04 /</text>
+    <text x="65" y="335" class="serif" font-size="31" letter-spacing="-1">Look up.</text>
+    <text y="365" font-size="19">The tab is long gone. The fish is in the sky.</text>
+  </g>
+  <path d="M48 947h1184" stroke="#a8a599" stroke-width="1.3"/>
+  <text x="48" y="977" class="mono" font-size="14" letter-spacing="1.5">yoink! <tspan fill="#a4412b">/</tspan> FIELD NOTES</text>
+  <text x="1232" y="977" text-anchor="end" class="serif" font-style="italic" font-size="20">A place for the good bits.</text>
+  <rect width="1280" height="998" filter="url(#grain)" opacity=".075" pointer-events="none"/>
+</svg>

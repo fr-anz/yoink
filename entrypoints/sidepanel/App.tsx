@@ -1,4 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks";
+import { BrandMark, Wordmark } from "../../components/Brand";
 import { ArrowDownToLine, FileText, Library, SearchX, Settings } from "../../components/icons";
 import { useDeferredValue, useMemo, useRef, useState, type DragEvent } from "react";
 
@@ -121,10 +122,10 @@ export function App() {
       onDrop={onDrop}
     >
       <header className="flex items-center gap-1 px-3 pt-3">
-        <span className="mr-1 flex size-6 items-center justify-center rounded-lg bg-ink text-[11px] font-bold text-on-ink shadow-raised">
-          E
-        </span>
-        <h1 className="text-sm font-semibold tracking-tight">ExtDrop</h1>
+        <BrandMark size={24} className="mr-1" />
+        <h1>
+          <Wordmark height={15} />
+        </h1>
         <button
           type="button"
           className={`${button("ghost", "sm")} ml-auto`}

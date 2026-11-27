@@ -6,6 +6,7 @@ import {
   hardDeleteItem,
   hardDeleteItems,
   loadSearchIndex,
+  migrateLegacyVault,
   moveItemsToCategory,
   moveToTrash,
   putBlobDeduped,
@@ -218,4 +219,35 @@ test("bulk actions: pin, category move, trash, restore and delete in one go", as
   expect(await hardDeleteItems(vault, ["a", "b", "missing"])).toBe(2);
   expect(await vault.blobs.get(blob.hash)).toBeUndefined();
   expect(await vault.items.count()).toBe(1);
+});
+
+test("migrateLegacyVault moves an old-name vault into an empty one and deletes it", async () => {
+  const legacyName = `legacy-${crypto.randomUUID()}`;
+  const legacy = new VaultDB(legacyName);
+  const blob = new Blob(["cat"], { type: "text/plain" });
+  const { hash } = await putBlobDeduped(legacy, blob);
+  await legacy.categories.add({ id: "c1", name: "Recipes" } as never);
+  await legacy.items.add({ id: "i1", type: "image", primaryMediaHash: hash } as never);
+  legacy.close();
+
+  const target = freshVault();
+  expect(await migrateLegacyVault(target, legacyName)).toBe(true);
+  expect((await target.items.toArray()).map((i) => i.id)).toEqual(["i1"]);
+  expect((await target.categories.toArray()).map((c) => c.name)).toEqual(["Recipes"]);
+  expect((await target.blobs.get(hash))?.refCount).toBe(1);
+  expect(await VaultDB.exists(legacyName)).toBe(false);
+  // Nothing left to move.
+  expect(await migrateLegacyVault(target, legacyName)).toBe(false);
+});
+
+test("migrateLegacyVault never merges over a vault that already has items", async () => {
+  const legacyName = `legacy-${crypto.randomUUID()}`;
+  const legacy = new VaultDB(legacyName);
+  await legacy.items.add({ id: "old", type: "link" } as never);
+  legacy.close();
+
+  const target = freshVault();
+  await target.items.add({ id: "new", type: "link" } as never);
+  await migrateLegacyVault(target, legacyName);
+  expect((await target.items.toArray()).map((i) => i.id)).toEqual(["new"]);
 });
