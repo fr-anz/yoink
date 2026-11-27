@@ -66,7 +66,7 @@ export const selectField = (
 ) => `${field(size, surface)} select cursor-pointer pr-8`;
 
 /** Floating menus and popovers. */
-export const popover = "rounded-xl bg-raised p-1 text-sm text-ink shadow-float animate-pop";
+export const popover = "rounded-xl bg-raised p-1 text-sm text-ink shadow-float animate-menu";
 
 export const menuItem =
   "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-tray";

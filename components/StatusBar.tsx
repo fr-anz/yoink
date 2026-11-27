@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Info, Loader2, Undo2, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Info, Loader2, Undo2, X } from "./icons";
 
 import type { Status } from "../hooks/useCapture";
 

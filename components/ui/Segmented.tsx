@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "../icons";
 import type { ReactNode } from "react";
 
 import { useIndicator } from "./useIndicator";
@@ -6,7 +6,7 @@ import { useIndicator } from "./useIndicator";
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   /** Show only the icon; the label stays as the accessible name and tooltip. */
   iconOnly?: boolean;
   /** Extra content before the label (e.g. a category emoji); hidden from assistive tech. */

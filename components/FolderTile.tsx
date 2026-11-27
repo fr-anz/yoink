@@ -1,4 +1,4 @@
-import { Pin } from "lucide-react";
+import { Pin } from "./icons";
 import type { CSSProperties } from "react";
 
 import { useBlobUrl } from "../hooks/useBlobUrl";

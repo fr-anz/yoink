@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
   ZoomIn,
-} from "lucide-react";
+} from "./icons";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { copyImage, copyText, downloadBlob } from "./actions";
@@ -175,7 +175,7 @@ function Media({ item }: { item: SavedItem }) {
   if (item.type === "quote") {
     return (
       <blockquote className="max-w-2xl animate-rise p-10 font-serif text-2xl leading-relaxed whitespace-pre-line text-white/90">
-        “{item.quoteMeta?.text}”
+        {item.quoteMeta?.text}
       </blockquote>
     );
   }
@@ -383,9 +383,9 @@ function DetailPanel({
           </div>
         )}
 
-        <Section title="Categories">
+        <Section title="Collections">
           {categories.length === 0 ? (
-            <p className="text-xs text-ink-3">Create a category in the sidebar first.</p>
+            <p className="text-xs text-ink-3">Create a collection on the Collections page first.</p>
           ) : (
             <div className="flex flex-wrap gap-1.5">
               {categories.map((c) => {

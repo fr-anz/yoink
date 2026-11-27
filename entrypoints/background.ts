@@ -42,7 +42,7 @@ let menuCategoriesKey = "";
 const createMenu = (props: Browser.contextMenus.CreateProperties) =>
   browser.contextMenus.create(props, () => void browser.runtime.lastError);
 
-/** (Re)build all context menus; pinned categories become a "Save to Category" submenu. */
+/** (Re)build all context menus; pinned collections become a "Save to Collection" submenu. */
 function registerContextMenus(categories: readonly DockCategory[]) {
   menuCategoriesKey = JSON.stringify(categories);
   browser.contextMenus.removeAll(() => {
@@ -59,7 +59,7 @@ function registerContextMenus(categories: readonly DockCategory[]) {
     if (!categories.length) return;
     createMenu({
       id: MENU.category,
-      title: "Save to Category",
+      title: "Save to Collection",
       contexts: ["page", "link", "image", "selection"],
     });
     for (const c of categories) {

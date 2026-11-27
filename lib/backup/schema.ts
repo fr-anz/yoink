@@ -153,7 +153,7 @@ export function parseVaultFile(
   if (badItem !== -1) throw new BackupError(`vault.json has an invalid item (#${badItem + 1}).`);
   const badCategory = categories.findIndex((c) => !validCategory(c));
   if (badCategory !== -1)
-    throw new BackupError(`vault.json has an invalid category (#${badCategory + 1}).`);
+    throw new BackupError(`vault.json has an invalid collection (#${badCategory + 1}).`);
   if (!media.every(validMedia)) throw new BackupError("vault.json has an invalid media entry.");
   return {
     format: VAULT_FORMAT,

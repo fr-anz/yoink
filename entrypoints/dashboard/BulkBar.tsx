@@ -7,8 +7,8 @@ import {
   PinOff,
   Trash2,
   X,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "../../components/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
@@ -34,7 +34,7 @@ function BarButton({
   danger = false,
   expanded,
 }: {
-  icon: LucideIcon;
+  icon: IconComponent;
   label: string;
   onClick: () => void;
   danger?: boolean;
@@ -63,7 +63,7 @@ function CategoryPicker({
   categories,
   onPick,
 }: {
-  icon: LucideIcon;
+  icon: IconComponent;
   label: string;
   categories: readonly UserCategory[];
   onPick: (category: UserCategory) => void;
@@ -86,10 +86,10 @@ function CategoryPicker({
         <div
           role="menu"
           aria-label={label}
-          className={`absolute bottom-full left-0 mb-3 max-h-72 w-56 origin-bottom-left overflow-y-auto ${popover}`}
+          className={`absolute bottom-full left-0 mb-3 max-h-72 w-56 origin-bottom-left overflow-y-auto [--menu-from:4px] ${popover}`}
         >
           {categories.length === 0 ? (
-            <p className="px-2 py-1.5 text-xs text-ink-3">No categories yet</p>
+            <p className="px-2 py-1.5 text-xs text-ink-3">No collections yet</p>
           ) : (
             categories.map((c) => (
               <button

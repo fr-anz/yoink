@@ -10,7 +10,7 @@ import {
   Trash2,
   Upload,
   X,
-} from "lucide-react";
+} from "../../components/icons";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { saveFile } from "../../components/actions";
@@ -209,7 +209,7 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
       await syncDockCategories(db);
       const parts = [
         `Imported ${plural(summary.itemsAdded, "item")}`,
-        summary.categoriesAdded && plural(summary.categoriesAdded, "category", "categories"),
+        summary.categoriesAdded && plural(summary.categoriesAdded, "collection"),
         summary.itemsSkipped && `${summary.itemsSkipped} already saved`,
         summary.mediaMissing && `${plural(summary.mediaMissing, "media file")} missing or damaged`,
       ].filter(Boolean);
@@ -253,7 +253,7 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
         </div>
         <p className="text-xs text-ink-3">
           {stats
-            ? `${plural(stats.items, "item")} · ${plural(stats.categories, "category", "categories")} · ${plural(stats.mediaCount, "media file")} (${formatBytes(stats.mediaBytes)})`
+            ? `${plural(stats.items, "item")} · ${plural(stats.categories, "collection")} · ${plural(stats.mediaCount, "media file")} (${formatBytes(stats.mediaBytes)})`
             : "Counting…"}
           {persisted !== undefined &&
             (persisted
@@ -264,7 +264,7 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
 
       <Row
         label="Backup"
-        hint="A .zip with every item, category, rule, setting and original image. Importing merges and skips duplicates."
+        hint="A .zip with every item, collection, rule, setting and original image. Importing merges and skips duplicates."
       >
         <div className="flex gap-2">
           <button
@@ -312,7 +312,7 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
       <div className="rounded-b-2xl bg-red-500/[0.04] pb-1 dark:bg-red-500/[0.06]">
         <Row
           label="Delete All Local Data"
-          hint="Permanently removes every item, image, category and setting from this browser."
+          hint="Permanently removes every item, image, collection and setting from this browser."
         >
           {!confirmClear && (
             <button
@@ -438,7 +438,10 @@ export function SettingsPage({
         </div>
       </Section>
 
-      <Section title="Sidebar" description="Hidden types stay searchable and listed under All.">
+      <Section
+        title="Show menu"
+        description="Hidden types stay searchable and listed under Everything."
+      >
         <div
           role="group"
           aria-label="Built-in types shown"

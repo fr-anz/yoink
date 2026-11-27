@@ -9,6 +9,7 @@ import {
 } from "../lib/settings";
 import type { AppSettings } from "../types/vault";
 
+/** Read before first paint by `public/theme-boot.js`; keep the key in sync. */
 const THEME_CACHE_KEY = "extdrop-theme";
 const darkQuery = () => matchMedia("(prefers-color-scheme: dark)");
 
@@ -17,15 +18,6 @@ function applyTheme(theme: AppSettings["theme"]) {
   const dark = theme === "dark" || (theme === "system" && darkQuery().matches);
   document.documentElement.classList.toggle("dark", dark);
   document.documentElement.style.colorScheme = dark ? "dark" : "light";
-}
-
-/**
- * Apply the last known theme before React renders, so extension pages do not
- * flash the wrong theme while settings load from `storage.local`.
- */
-export function applyCachedTheme() {
-  const cached = localStorage.getItem(THEME_CACHE_KEY);
-  applyTheme(cached === "light" || cached === "dark" ? cached : "system");
 }
 
 /**

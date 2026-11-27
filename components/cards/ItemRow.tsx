@@ -30,7 +30,7 @@ export function rowSubtitle(item: SavedItem): string {
   }
 }
 
-/** Compact one-line row for any type (List layout, Side Panel). Hover lifts the row onto a card. */
+/** Compact one-line row for any type (Side Panel list). Hover lifts the row onto a card. */
 export function ItemRow({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
   const thumb = useBlobUrl(item.thumbnailHash ?? item.primaryMediaHash);
   const Icon = TYPE_ICONS[item.type];

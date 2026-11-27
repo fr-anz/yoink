@@ -1,14 +1,17 @@
-import { Plus } from "lucide-react";
+import { Plus } from "../../components/icons";
 import { useState, type DragEvent } from "react";
 
 import { readDraggedItemIds } from "../../components/cards/CardActions";
 import { FolderTile } from "../../components/FolderTile";
+import { syncDockCategories } from "../../lib/categories";
+import { db, moveItemsToCategory, reorderCategories } from "../../lib/db";
 import type { Notice } from "../../lib/labels";
 import type { LibraryCounts, LibraryView } from "../../lib/library";
 import type { SavedItem, UserCategory } from "../../types/vault";
-import { dropOnCategory } from "./Sidebar";
 
 const MAX_PAPERS = 3;
+/** A folder being dragged to a new place (the order is the dock's slot order too). */
+const CATEGORY_DRAG_TYPE = "application/x-extdrop-category";
 
 /** Newest preview hashes per category id (plus `inbox` for unfiled items). */
 export function folderPreviews(items: readonly SavedItem[]): Map<string, string[]> {
@@ -26,42 +29,93 @@ export function folderPreviews(items: readonly SavedItem[]): Map<string, string[
   return out;
 }
 
+/**
+ * Drop onto a collection: saved cards move there (they leave every other
+ * collection); web content and files are captured into it. Shared by the
+ * sidebar's collection list and the folders on this page.
+ */
+export async function dropIntoCollection(
+  e: DragEvent,
+  target: UserCategory,
+  notify: (notice: Notice) => void,
+  onCaptureInto: (e: DragEvent, categoryId: string) => void,
+) {
+  const itemIds = readDraggedItemIds(e.dataTransfer);
+  if (!itemIds.length) return onCaptureInto(e, target.id);
+  const moved = await moveItemsToCategory(db, itemIds, target.id);
+  notify({
+    text: !moved
+      ? `Already in ${target.name}`
+      : itemIds.length === 1
+        ? `Moved to ${target.name}`
+        : `Moved ${moved} item${moved === 1 ? "" : "s"} to ${target.name}`,
+    tone: moved ? "ok" : "info",
+  });
+}
+
 function Folder({
   name,
   meta,
   onOpen,
   onDrop,
+  reorderId,
+  onReorder,
   ...tile
 }: {
   name: string;
   meta?: string;
   onOpen: () => void;
   onDrop?: (e: DragEvent) => void;
+  /** Set on user categories: the folder can be dragged, and others dropped beside it. */
+  reorderId?: string;
+  onReorder?: (movedId: string, side: "before" | "after") => void;
 } & Parameters<typeof FolderTile>[0]) {
-  const [over, setOver] = useState(false);
+  // "into": content is dropped into the folder; "before"/"after": a folder lands beside it.
+  const [over, setOver] = useState<"into" | "before" | "after" | null>(null);
+  const [dragging, setDragging] = useState(false);
   return (
     <button
       type="button"
       onClick={onOpen}
+      draggable={Boolean(reorderId)}
+      onDragStart={(e) => {
+        if (!reorderId) return;
+        e.dataTransfer.setData(CATEGORY_DRAG_TYPE, reorderId);
+        e.dataTransfer.effectAllowed = "move";
+        setDragging(true);
+      }}
+      onDragEnd={() => setDragging(false)}
       onDragOver={(e) => {
-        if (!onDrop) return;
+        const moving = e.dataTransfer.types.includes(CATEGORY_DRAG_TYPE);
+        if (moving ? !onReorder || dragging : !onDrop) return;
         e.preventDefault();
-        e.dataTransfer.dropEffect = "copy";
-        if (!over) setOver(true);
+        e.dataTransfer.dropEffect = moving ? "move" : "copy";
+        const rect = e.currentTarget.getBoundingClientRect();
+        const next = !moving ? "into" : e.clientX < rect.left + rect.width / 2 ? "before" : "after";
+        if (over !== next) setOver(next);
       }}
       onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
       }}
       onDrop={(e) => {
-        if (!onDrop) return;
         e.preventDefault();
         e.stopPropagation();
-        setOver(false);
-        onDrop(e);
+        const side = over;
+        setOver(null);
+        const movedId = e.dataTransfer.getData(CATEGORY_DRAG_TYPE);
+        if (movedId) {
+          if (side === "before" || side === "after") onReorder?.(movedId, side);
+        } else onDrop?.(e);
       }}
-      className="group flex animate-rise flex-col items-center gap-3 rounded-3xl p-2 text-center outline-offset-4"
+      className={`group relative flex animate-rise flex-col items-center gap-3 rounded-3xl p-2 text-center outline-offset-4 transition-opacity ${dragging ? "opacity-40" : ""}`}
     >
-      <FolderTile {...tile} over={over} />
+      {(over === "before" || over === "after") && (
+        <span
+          aria-hidden
+          className={`absolute top-2 bottom-2 w-1 animate-fade rounded-full bg-ink ${over === "before" ? "-left-2.5" : "-right-2.5"}`}
+        />
+      )}
+      <FolderTile {...tile} over={over === "into"} />
       <span className="flex max-w-full flex-col gap-0.5">
         <span className="truncate text-sm font-semibold">{name}</span>
         {meta && <span className="truncate text-xs text-ink-3">{meta}</span>}
@@ -72,7 +126,8 @@ function Folder({
 
 /**
  * Every category as a folder, with Inbox first for what is not filed yet.
- * Folders are drop targets: drag cards or web content onto one to file it there.
+ * Folders are drop targets: drag cards onto one to move them there, or web content to save it there.
+ * Drag a folder beside another to reorder (the dock uses this order).
  */
 export function CategoriesPage({
   categories,
@@ -92,6 +147,13 @@ export function CategoriesPage({
   notify: (notice: Notice) => void;
 }) {
   const inbox = counts.smart.inbox;
+  const move = async (movedId: string, targetId: string, side: "before" | "after") => {
+    if (movedId === targetId) return;
+    const ids = categories.map((c) => c.id).filter((id) => id !== movedId);
+    ids.splice(ids.indexOf(targetId) + (side === "after" ? 1 : 0), 0, movedId);
+    await reorderCategories(db, ids);
+    await syncDockCategories(db);
+  };
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(184px,1fr))] gap-x-4 gap-y-6 px-5 pt-2 pb-10">
       <Folder
@@ -118,7 +180,9 @@ export function CategoriesPage({
           color={c.color}
           pinned={c.pinnedToDropDock}
           onOpen={() => onView({ kind: "category", id: c.id })}
-          onDrop={(e) => void dropOnCategory(e, c, notify, onCaptureInto)}
+          onDrop={(e) => void dropIntoCollection(e, c, notify, onCaptureInto)}
+          reorderId={c.id}
+          onReorder={(movedId, side) => void move(movedId, c.id, side)}
         />
       ))}
       <button
@@ -129,7 +193,7 @@ export function CategoriesPage({
         <span className="flex aspect-[6/5] w-full items-center justify-center rounded-[18px] border-2 border-dashed border-tray-strong text-ink-3 transition-colors group-hover:border-ink-3 group-hover:bg-tray group-hover:text-ink">
           <Plus size={22} />
         </span>
-        <span className="text-sm font-medium text-ink-2 group-hover:text-ink">Add a category</span>
+        <span className="text-sm font-medium text-ink-2 group-hover:text-ink">New collection</span>
       </button>
     </div>
   );

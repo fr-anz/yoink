@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "../icons";
 import type { ReactNode } from "react";
 
 /** Centered explanation for an empty view: what is missing and the one thing to do next. */
@@ -8,7 +8,7 @@ export function EmptyState({
   children,
   compact = false,
 }: {
-  icon: LucideIcon;
+  icon: IconComponent;
   title?: string;
   children?: ReactNode;
   compact?: boolean;

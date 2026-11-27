@@ -1,7 +1,8 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 
-import type { CategoryLayout, SavedItem } from "../../types/vault";
+import { diffIds, layoutMasonry, visibleRange } from "../../lib/masonry";
+import type { SavedItem } from "../../types/vault";
 import type { CardContext } from "../cards/CardActions";
 import { ItemCard } from "../cards/ItemCard";
 import { imageRatio } from "../cards/ImageCard";
@@ -10,7 +11,6 @@ import { ItemRow } from "../cards/ItemRow";
 const GAP = 14;
 const PAD = 20;
 const MIN_MASONRY_COL = 220;
-const MIN_GRID_COL = 300;
 const ROW_HEIGHT = 60;
 
 /** Content-box width of an element, kept current with a ResizeObserver. */
@@ -54,86 +54,141 @@ interface ViewProps {
   minColumnWidth?: number;
 }
 
-/** Virtualized Masonry: each card goes to the shortest column (lane). */
+const NO_SIZES: ReadonlyMap<string, number> = new Map();
+const NONE: ReadonlySet<string> = new Set();
+/** How long cards keep sliding after an edit (a little longer than the slide itself). */
+const SLIDE_MS = 420;
+
+/** Extra height rendered above and below the viewport, so fast scrolls do not show blanks. */
+const OVERSCAN_PX = 800;
+/** The render window moves in steps, so scrolling re-renders only when it crosses one. */
+const WINDOW_STEP = 200;
+
+/** The part of the canvas (in its own coordinates) that the scroller shows, stepped. */
+function useRenderWindow(
+  scrollRef: RefObject<HTMLElement | null>,
+  canvasRef: RefObject<HTMLElement | null>,
+) {
+  const [win, setWin] = useState({ from: 0, to: 2000 });
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    const canvas = canvasRef.current;
+    if (!scroller || !canvas) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const offset = canvas.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      const top = -offset;
+      const from = Math.floor((top - OVERSCAN_PX) / WINDOW_STEP) * WINDOW_STEP;
+      const to = Math.ceil((top + scroller.clientHeight + OVERSCAN_PX) / WINDOW_STEP) * WINDOW_STEP;
+      setWin((w) => (w.from === from && w.to === to ? w : { from, to }));
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    scroller.addEventListener("scroll", schedule, { passive: true });
+    const observer = new ResizeObserver(schedule);
+    observer.observe(scroller);
+    return () => {
+      cancelAnimationFrame(frame);
+      scroller.removeEventListener("scroll", schedule);
+      observer.disconnect();
+    };
+  }, [scrollRef, canvasRef]);
+  return win;
+}
+
+/**
+ * Virtualized Masonry. Card heights are measured and remembered by item id, and
+ * placement is recomputed from them on every change (`layoutMasonry`), so
+ * re-sorting, filtering or a new capture never leaves a gap in a column.
+ */
 function MasonryView({ items, scrollRef, ctx, minColumnWidth = MIN_MASONRY_COL }: ViewProps) {
   const ref = useRef<HTMLDivElement>(null);
   const width = useElementWidth(ref);
   const lanes = columnsFor(width, minColumnWidth);
   const colWidth = width ? (width - GAP * (lanes - 1)) / lanes : minColumnWidth;
-  const virtualizer = useVirtualizer({
-    count: items.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: (i) => (items[i] ? estimateHeight(items[i], colWidth) : 200),
-    getItemKey: (i) => items[i]?.id ?? i,
-    lanes,
-    gap: GAP,
-    paddingStart: PAD,
-    paddingEnd: PAD,
-    overscan: 6,
-  });
-  useEffect(() => virtualizer.measure(), [virtualizer, colWidth]);
+  const win = useRenderWindow(scrollRef, ref);
+
+  // Measured heights by item id. They only hold for the width they were measured at.
+  const [measured, setMeasured] = useState({ width: colWidth, sizes: new Map<string, number>() });
+  const sizes = measured.width === colWidth ? measured.sizes : NO_SIZES;
+  // The width cards are rendered at; ResizeObserver reports after this commit.
+  const renderedWidth = useRef(colWidth);
+  useLayoutEffect(() => {
+    renderedWidth.current = colWidth;
+  }, [colWidth]);
+  // Created on first use: card refs attach before this component's own effects run,
+  // so an observer made in an effect would miss the first batch of cards. Each card
+  // unobserves itself in its ref cleanup, so nothing outlives the view.
+  const observer = useRef<ResizeObserver | null>(null);
+  const measure = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const ro = (observer.current ??= new ResizeObserver((entries) => {
+      const at = renderedWidth.current;
+      setMeasured((prev) => {
+        let next = at === prev.width ? prev.sizes : new Map<string, number>();
+        for (const entry of entries) {
+          const id = (entry.target as HTMLElement).dataset.id;
+          const height = entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height;
+          if (!id || !height || next.get(id) === height) continue;
+          if (next === prev.sizes) next = new Map(prev.sizes);
+          next.set(id, height);
+        }
+        return next === prev.sizes && at === prev.width ? prev : { width: at, sizes: next };
+      });
+    }));
+    ro.observe(el);
+    return () => ro.unobserve(el);
+  }, []);
+
+  // After a small edit (capture, move, trash, unpin in Pinned) the other cards slide to
+  // their new places and new cards rise in. Re-filters and re-sorts redraw instead.
+  const [prevItems, setPrevItems] = useState(items);
+  const [motion, setMotion] = useState({ sliding: false, entering: NONE });
+  if (prevItems !== items) {
+    setPrevItems(items);
+    const change = diffIds(prevItems, items);
+    if (change.edit) setMotion({ sliding: true, entering: new Set(change.added) });
+  }
+  useLayoutEffect(() => {
+    if (!motion.sliding) return;
+    const timer = setTimeout(() => setMotion({ sliding: false, entering: NONE }), SLIDE_MS);
+    return () => clearTimeout(timer);
+  }, [motion]);
+
+  const heights = useMemo(
+    () => items.map((item) => sizes.get(item.id) ?? estimateHeight(item, colWidth)),
+    [items, colWidth, sizes],
+  );
+  const layout = useMemo(() => layoutMasonry(heights, lanes, GAP), [heights, lanes]);
+  const visible = visibleRange(layout.tops, heights, win.from - PAD, win.to - PAD);
 
   return (
-    <div ref={ref} className="relative mx-5" style={{ height: virtualizer.getTotalSize() }}>
-      {virtualizer.getVirtualItems().map((v) => {
-        const item = items[v.index];
-        if (!item) return null;
+    <div ref={ref} className="relative mx-5" style={{ height: layout.height + PAD * 2 }}>
+      {visible.map((i) => {
+        const item = items[i]!;
         return (
           <div
-            key={v.key}
-            ref={virtualizer.measureElement}
-            data-index={v.index}
-            className="absolute top-0"
+            key={item.id}
+            ref={measure}
+            data-id={item.id}
+            data-index={i}
+            className="absolute top-0 left-0"
             style={{
               width: colWidth,
-              left: v.lane * (colWidth + GAP),
-              transform: `translateY(${v.start}px)`,
+              transform: `translate(${layout.lanes[i]! * (colWidth + GAP)}px, ${PAD + layout.tops[i]!}px)`,
+              transition: motion.sliding ? "transform 320ms var(--ease-out-soft)" : undefined,
             }}
           >
-            <ItemCard item={item} ctx={ctx} />
+            {/* The rise runs on an inner box: the wrapper's transform is its position. */}
+            <div className={motion.entering.has(item.id) ? "animate-rise" : undefined}>
+              <ItemCard item={item} ctx={ctx} />
+            </div>
           </div>
         );
       })}
-    </div>
-  );
-}
-
-/** Virtualized card grid: rows of equal-width columns, row heights measured. */
-function GridView({ items, scrollRef, ctx, minColumnWidth = MIN_GRID_COL }: ViewProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const width = useElementWidth(ref);
-  const cols = columnsFor(width, minColumnWidth);
-  const rows = Math.ceil(items.length / cols);
-  const virtualizer = useVirtualizer({
-    count: rows,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => 260,
-    getItemKey: (i) => `${cols}:${items[i * cols]?.id ?? i}`,
-    gap: GAP,
-    paddingStart: PAD,
-    paddingEnd: PAD,
-    overscan: 3,
-  });
-
-  return (
-    <div ref={ref} className="relative mx-5" style={{ height: virtualizer.getTotalSize() }}>
-      {virtualizer.getVirtualItems().map((v) => (
-        <div
-          key={v.key}
-          ref={virtualizer.measureElement}
-          data-index={v.index}
-          className="absolute top-0 grid w-full items-start"
-          style={{
-            gap: GAP,
-            gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
-            transform: `translateY(${v.start}px)`,
-          }}
-        >
-          {items.slice(v.index * cols, v.index * cols + cols).map((item) => (
-            <ItemCard key={item.id} item={item} ctx={ctx} />
-          ))}
-        </div>
-      ))}
     </div>
   );
 }
@@ -168,8 +223,7 @@ function ListView({ items, scrollRef, ctx }: ViewProps) {
   );
 }
 
-export function LibraryCanvas({ layout, ...props }: ViewProps & { layout: CategoryLayout }) {
-  if (layout === "list") return <ListView {...props} />;
-  if (layout === "grid") return <GridView {...props} />;
-  return <MasonryView {...props} />;
+/** Masonry of native cards (Dashboard, Side Panel images) or a compact list (Side Panel). */
+export function LibraryCanvas({ layout, ...props }: ViewProps & { layout: "masonry" | "list" }) {
+  return layout === "list" ? <ListView {...props} /> : <MasonryView {...props} />;
 }

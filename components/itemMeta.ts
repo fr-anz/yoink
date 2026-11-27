@@ -4,13 +4,13 @@ import {
   Link as LinkIcon,
   MessageSquare,
   Quote,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "./icons";
 
 import { parseHttpUrl } from "../lib/classifier/url";
 import type { ItemType, PostPlatform, SavedItem, VideoPlatform } from "../types/vault";
 
-export const TYPE_ICONS: Record<ItemType, LucideIcon> = {
+export const TYPE_ICONS: Record<ItemType, IconComponent> = {
   image: ImageIcon,
   post: MessageSquare,
   link: LinkIcon,

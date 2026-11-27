@@ -1,6 +1,8 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowDownToLine, FileText, Library, SearchX, Settings } from "lucide-react";
-import { useDeferredValue, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { ArrowDownToLine, FileText, Library, SearchX, Settings } from "../../components/icons";
+import { useDeferredValue, useMemo, useRef, useState, type DragEvent } from "react";
+
+import { LibraryNav } from "./LibraryNav";
 
 import {
   CategoryGlyph,
@@ -12,16 +14,21 @@ import { SearchInput } from "../../components/SearchInput";
 import { StatusBar } from "../../components/StatusBar";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { button } from "../../components/ui/styles";
-import { useIndicator } from "../../components/ui/useIndicator";
 import { LibraryCanvas } from "../../components/views/VirtualViews";
 import { useCapture } from "../../hooks/useCapture";
 import { useSearch } from "../../hooks/useSearch";
 import { useSettings } from "../../hooks/useSettings";
 import { db, listCategories } from "../../lib/db";
 import { snapshotDataTransfer } from "../../lib/drop";
-import { TYPE_LABELS } from "../../lib/labels";
-import { filterAndSort, type LibraryView } from "../../lib/library";
+import {
+  countItems,
+  emptyCounts,
+  filterAndSort,
+  matchesQuery,
+  type LibraryView,
+} from "../../lib/library";
 import { sendMessage } from "../../lib/messages";
+import { TYPE_LABELS } from "../../lib/labels";
 import { ITEM_TYPES, type ItemType, type SavedItem, type UserCategory } from "../../types/vault";
 
 const ALL: LibraryView = { kind: "smart", id: "all" };
@@ -32,6 +39,7 @@ const internal = (e: DragEvent) => e.dataTransfer.types.includes(ITEM_DRAG_TYPE)
 
 export function App() {
   const [view, setView] = useState<LibraryView>(ALL);
+  const [types, setTypes] = useState<ItemType[]>([]);
   const [dragging, setDragging] = useState(false);
   const scrollRef = useRef<HTMLElement>(null);
   const { status, show, capture, undo, dismiss } = useCapture();
@@ -40,19 +48,37 @@ export function App() {
   const [search, setSearch] = useState("");
   const query = useDeferredValue(search);
 
-  const key = `${view.kind}:${view.id}`;
+  const key = `${view.kind}:${view.id}:${types.join()}`;
   const categories = useLiveQuery(() => listCategories(db), []) ?? NO_CATEGORIES;
   const all = useLiveQuery(() => db.items.toArray(), []);
   const rank = useSearch(all, query);
   const items = useMemo(
-    () => all && filterAndSort(all, { view, types: [], sort: "newest" }, rank),
-    [all, view, rank],
+    () => all && filterAndSort(all, { view, types, sort: "newest" }, rank),
+    [all, view, types, rank],
   );
-  const isActive = (v: LibraryView) => v.kind === view.kind && v.id === view.id;
-  const types = ITEM_TYPES.filter(
-    (t) => !hiddenTypes.includes(t) || isActive({ kind: "smart", id: t }),
-  );
-  const [filtersRef, filtersStyle] = useIndicator<HTMLElement>();
+  const counts = useMemo(() => (all ? countItems(all) : emptyCounts()), [all]);
+  /** Items per type in this folder (and search) before the type filter applies. */
+  const typeCounts = useMemo(() => {
+    const out = Object.fromEntries(ITEM_TYPES.map((t) => [t, 0])) as Record<ItemType, number>;
+    for (const item of all ?? []) {
+      if ((!rank || rank.has(item.id)) && matchesQuery(item, { view, types: [], sort: "newest" }))
+        out[item.type]++;
+    }
+    return out;
+  }, [all, view, rank]);
+  const offered = ITEM_TYPES.filter((t) => !hiddenTypes.includes(t) || types.includes(t));
+  const atAll = view.kind === "smart" && view.id === "all";
+
+  /** The type filter carries across collections unless `nextTypes` replaces it. */
+  const go = (next: LibraryView, nextTypes?: ItemType[]) => {
+    setView(next);
+    if (nextTypes) setTypes(nextTypes);
+    scrollRef.current?.scrollTo({ top: 0 });
+  };
+  const filterTypes = (next: ItemType[]) => {
+    setTypes(next);
+    scrollRef.current?.scrollTo({ top: 0 });
+  };
 
   const ctx = useMemo<CardContext>(
     () => ({
@@ -81,39 +107,11 @@ export function App() {
   };
 
   const selected = view.kind === "category" ? categories.find((c) => c.id === view.id) : undefined;
-  const empty =
-    view.kind === "category"
-      ? `Nothing in ${selected?.name ?? "this category"} yet. Drops here are filed into it.`
-      : view.id === "all"
-        ? "Nothing saved yet. Drag something from any page onto the dock or here."
-        : `No ${TYPE_LABELS[view.id as ItemType].toLowerCase()} saved yet.`;
-
-  const filter = (v: LibraryView, label: string, prefix?: ReactNode) => {
-    const active = isActive(v);
-    return (
-      <button
-        key={`${v.kind}:${v.id}`}
-        type="button"
-        aria-pressed={active}
-        data-active={active}
-        onClick={(e) => {
-          setView(v);
-          scrollRef.current?.scrollTo({ top: 0 });
-          e.currentTarget.scrollIntoView({
-            block: "nearest",
-            inline: "nearest",
-            behavior: "smooth",
-          });
-        }}
-        className={`relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[9px] px-2.5 text-xs font-medium transition-colors duration-150 ${
-          active ? "text-ink" : "text-ink-2 hover:text-ink"
-        }`}
-      >
-        {prefix}
-        {label}
-      </button>
-    );
-  };
+  const empty = types[0]
+    ? `No ${TYPE_LABELS[types[0]].toLowerCase()} here.`
+    : view.kind === "category"
+      ? `Nothing in ${selected?.name ?? "this collection"} yet. Drops here are filed into it.`
+      : "Nothing saved yet. Drag something from any page onto the dock or here.";
 
   return (
     <div
@@ -168,34 +166,28 @@ export function App() {
         className="mx-3 mt-3"
       />
 
-      <nav
-        ref={filtersRef}
-        aria-label="Filter"
-        className="relative mx-3 mt-3 flex shrink-0 gap-0.5 overflow-x-auto rounded-xl bg-tray p-[3px] shadow-inset [scrollbar-width:none]"
-      >
-        <span
-          aria-hidden
-          className="pointer-events-none absolute top-0 left-0 rounded-[9px] bg-raised shadow-raised"
-          style={filtersStyle}
-        />
-        {filter(ALL, "All")}
-        {types.map((t) => filter({ kind: "smart", id: t }, TYPE_LABELS[t]))}
-        {categories.map((c) =>
-          filter({ kind: "category", id: c.id }, c.name, <CategoryGlyph category={c} />),
-        )}
-      </nav>
+      <LibraryNav
+        view={view}
+        filter={types}
+        onView={go}
+        onFilter={filterTypes}
+        counts={counts}
+        typeCounts={typeCounts}
+        categories={categories}
+        types={offered}
+      />
 
       <main ref={scrollRef} className="mt-1 min-h-0 flex-1 overflow-y-auto">
         <div key={key} className="animate-fade">
           {items === undefined ? null : items.length === 0 && rank ? (
             <EmptyState icon={SearchX} compact>
               <p>
-                No items match “{search.trim()}”{isActive(ALL) ? "" : " here"}.
+                No items match “{search.trim()}”{atAll && !types.length ? "" : " here"}.
               </p>
-              {!isActive(ALL) && (
+              {(!atAll || types.length > 0) && (
                 <button
                   type="button"
-                  onClick={() => setView(ALL)}
+                  onClick={() => go(ALL, [])}
                   className={`${button("secondary", "sm")} mt-2`}
                 >
                   Search all items
@@ -205,10 +197,19 @@ export function App() {
           ) : items.length === 0 ? (
             <EmptyState icon={FileText} compact>
               <p>{empty}</p>
+              {types.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => filterTypes([])}
+                  className={`${button("secondary", "sm")} mt-2`}
+                >
+                  Show everything
+                </button>
+              )}
             </EmptyState>
           ) : (
             <LibraryCanvas
-              layout={view.kind === "smart" && view.id === "image" ? "masonry" : "list"}
+              layout={types.length === 1 && types[0] === "image" ? "masonry" : "list"}
               minColumnWidth={140}
               items={items}
               scrollRef={scrollRef}

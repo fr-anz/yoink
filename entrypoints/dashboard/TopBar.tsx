@@ -1,24 +1,17 @@
-import { LayoutGrid, LayoutList, Pencil, Rows3, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "../../components/icons";
 import { useState, type ReactNode } from "react";
 
 import { SearchInput } from "../../components/SearchInput";
-import { Segmented } from "../../components/ui/Segmented";
+import { ShowMenu } from "../../components/ShowMenu";
 import { button } from "../../components/ui/styles";
-import { TYPE_LABELS } from "../../lib/labels";
 import { SORT_ORDERS, type SortOrder } from "../../lib/library";
-import { ITEM_TYPES, type CategoryLayout, type ItemType } from "../../types/vault";
+import type { ItemType } from "../../types/vault";
 
 const SORT_LABELS: Record<SortOrder, string> = {
   newest: "Newest",
   oldest: "Oldest",
   title: "Title",
 };
-
-const LAYOUTS = [
-  { value: "masonry", label: "Masonry", icon: LayoutGrid, iconOnly: true },
-  { value: "grid", label: "Grid", icon: Rows3, iconOnly: true },
-  { value: "list", label: "List", icon: LayoutList, iconOnly: true },
-] as const;
 
 interface Props {
   title: ReactNode;
@@ -27,16 +20,15 @@ interface Props {
   onSearch: (search: string) => void;
   /** Results are ranked by relevance, so the sort order does not apply. */
   searching: boolean;
-  /** Items per type in this view before the chips apply; chips only exist for types present. */
-  typeCounts: Readonly<Record<ItemType, number>>;
-  /** Type chips only exist where they can narrow the view (not inside a single-type view). */
-  showChips: boolean;
+  /** "Show": the type filter (empty shows everything; one type at a time). */
   types: readonly ItemType[];
   onTypes: (types: ItemType[]) => void;
+  /** Types the Show menu offers (Settings can hide some). */
+  offered: readonly ItemType[];
+  /** Items per type in this view (and search), before the filter applies. */
+  typeCounts: Readonly<Record<ItemType, number>>;
   sort: SortOrder;
   onSort: (sort: SortOrder) => void;
-  layout: CategoryLayout;
-  onLayout: (layout: CategoryLayout) => void;
   onEditCategory?: () => void;
   onEmptyTrash?: () => Promise<void>;
   /** The canvas below is scrolled: a hairline separates it from the header. */
@@ -49,24 +41,17 @@ export function TopBar({
   search,
   onSearch,
   searching,
-  typeCounts,
-  showChips,
   types,
   onTypes,
+  offered,
+  typeCounts,
   sort,
   onSort,
-  layout,
-  onLayout,
   onEditCategory,
   onEmptyTrash,
   scrolled,
 }: Props) {
   const [confirmEmpty, setConfirmEmpty] = useState(false);
-  const toggle = (t: ItemType) =>
-    onTypes(types.includes(t) ? types.filter((x) => x !== t) : [...types, t]);
-  // A chip that matches nothing, or the only type present, would not change the result.
-  const chipTypes = ITEM_TYPES.filter((t) => typeCounts[t] > 0 || types.includes(t));
-  const chips = showChips && (chipTypes.length > 1 || types.length > 0);
 
   return (
     <header
@@ -101,6 +86,13 @@ export function TopBar({
             </button>
           ) : null}
           <SearchInput value={search} onChange={onSearch} className="w-64" />
+          <ShowMenu
+            toolbar
+            types={offered}
+            value={types[0]}
+            counts={typeCounts}
+            onChange={(t) => onTypes(t ? [t] : [])}
+          />
           <label
             className="flex h-9 items-center gap-1 rounded-xl pl-2 text-xs text-ink-3 transition-colors hover:bg-tray"
             title={searching ? "Search results are sorted by relevance" : undefined}
@@ -120,50 +112,8 @@ export function TopBar({
               ))}
             </select>
           </label>
-          <Segmented
-            label="Layout"
-            mode="toggle"
-            size="md"
-            value={layout}
-            options={LAYOUTS}
-            onChange={onLayout}
-          />
         </div>
       </div>
-      {chips && (
-        <div
-          role="group"
-          aria-label="Filter by type"
-          className="flex flex-wrap items-center gap-1.5"
-        >
-          {chipTypes.map((t) => {
-            const on = types.includes(t);
-            return (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={on}
-                onClick={() => toggle(t)}
-                className={`inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-[background-color,color,transform] duration-150 active:scale-95 ${
-                  on
-                    ? "bg-ink text-on-ink shadow-raised"
-                    : "bg-tray text-ink-2 hover:bg-tray-strong hover:text-ink"
-                }`}
-              >
-                {TYPE_LABELS[t]}
-                <span aria-hidden className="tabular-nums opacity-55">
-                  {typeCounts[t]}
-                </span>
-              </button>
-            );
-          })}
-          {types.length > 0 && (
-            <button type="button" onClick={() => onTypes([])} className={button("ghost", "sm")}>
-              Clear
-            </button>
-          )}
-        </div>
-      )}
     </header>
   );
 }

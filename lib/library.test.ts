@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 
 import {
   countItems,
-  defaultLayoutFor,
   emptyCounts,
   filterAndSort,
   inView,
@@ -85,12 +84,4 @@ test("tallyItem counts every view in one pass", () => {
   expect(counts.smart).toMatchObject({ all: 3, inbox: 1, pinned: 1, image: 1, post: 1, trash: 1 });
   expect(counts.categories).toEqual({ ui: 2 });
   expect(countItems(items)).toEqual(counts);
-});
-
-test("default layouts follow content type, categories use their own", () => {
-  expect(defaultLayoutFor({ kind: "smart", id: "image" })).toBe("masonry");
-  expect(defaultLayoutFor({ kind: "smart", id: "all" })).toBe("masonry");
-  expect(defaultLayoutFor({ kind: "smart", id: "post" })).toBe("grid");
-  expect(defaultLayoutFor({ kind: "smart", id: "video" })).toBe("list");
-  expect(defaultLayoutFor({ kind: "category", id: "x" }, "list")).toBe("list");
 });

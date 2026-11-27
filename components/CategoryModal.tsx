@@ -1,9 +1,8 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { LayoutGrid, LayoutList, Plus, Rows3, Trash2, X } from "lucide-react";
+import { Plus, Trash2, X } from "./icons";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { FolderTile } from "./FolderTile";
-import { Segmented } from "./ui/Segmented";
 import { button, field, selectField } from "./ui/styles";
 import { canPin, syncDockCategories } from "../lib/categories";
 import {
@@ -24,7 +23,7 @@ import {
   type RuleCondition,
 } from "../lib/rules/engine";
 import { MAX_DOCK_CATEGORIES } from "../lib/settings";
-import type { AutoFilterRuleGroup, CategoryLayout, UserCategory } from "../types/vault";
+import type { AutoFilterRuleGroup, UserCategory } from "../types/vault";
 
 export const CATEGORY_COLORS = [
   "#2563eb",
@@ -38,12 +37,6 @@ export const CATEGORY_COLORS = [
   "#525252",
 ];
 const EMOJIS = ["📁", "🎨", "💡", "📚", "🧪", "🛠️", "⭐", "❤️", "🔖", "🎬", "🧵", "📰", "🏷️", "🚀"];
-
-const LAYOUTS = [
-  { value: "masonry", label: "Masonry", icon: LayoutGrid },
-  { value: "grid", label: "Grid", icon: Rows3 },
-  { value: "list", label: "List", icon: LayoutList },
-] as const;
 
 const FIELD_LABELS: Record<RuleCondition["field"], string> = {
   type: "Type",
@@ -105,7 +98,6 @@ export function CategoryModal({
   const [name, setName] = useState(category?.name ?? "");
   const [icon, setIcon] = useState(category?.icon ?? "📁");
   const [color, setColor] = useState(category?.color ?? CATEGORY_COLORS[0]!);
-  const [layout, setLayout] = useState<CategoryLayout>(category?.defaultLayout ?? "masonry");
   const [pinned, setPinned] = useState(category?.pinnedToDropDock ?? false);
   const [useRules, setUseRules] = useState(Boolean(category?.rules?.conditions.length));
   const [match, setMatch] = useState<AutoFilterRuleGroup["match"]>(category?.rules?.match ?? "all");
@@ -143,7 +135,8 @@ export function CategoryModal({
     name: name.trim(),
     icon,
     color,
-    defaultLayout: layout,
+    // No longer chosen in the UI (the dashboard is always Masonry); kept for saved data and backups.
+    defaultLayout: category?.defaultLayout ?? "masonry",
     pinnedToDropDock: pinned && pinAllowed,
     // Blank conditions are editing leftovers; never persist them.
     rules: rules && usable.length ? { match, conditions: usable } : undefined,
@@ -205,11 +198,11 @@ export function CategoryModal({
     >
       <form
         onSubmit={(e) => void onSubmit(e)}
-        className="flex w-full max-w-xl animate-pop flex-col rounded-[26px] bg-raised text-ink shadow-float"
+        className="flex w-full max-w-xl animate-dialog flex-col rounded-[26px] bg-raised text-ink shadow-float"
       >
         <header className="flex items-center justify-between px-5 pt-5 pb-1">
           <h2 id="category-modal-title" className="text-base font-semibold tracking-tight">
-            {saved ? "Edit Category" : "New Category"}
+            {saved ? "Edit Collection" : "New Collection"}
           </h2>
           <button
             type="button"
@@ -289,19 +282,9 @@ export function CategoryModal({
           </div>
 
           <div className="flex flex-col divide-y divide-line rounded-2xl bg-tray px-3.5">
-            <div className="flex items-center justify-between gap-4 py-3">
-              <span className="text-sm">Opens as</span>
-              <Segmented
-                label="Default layout"
-                mode="toggle"
-                value={layout}
-                options={LAYOUTS}
-                onChange={setLayout}
-              />
-            </div>
             <label
               className={`flex items-center justify-between gap-4 py-3 text-sm ${pinAllowed ? "cursor-pointer" : ""}`}
-              title={pinAllowed ? undefined : `The dock holds ${MAX_DOCK_CATEGORIES} categories`}
+              title={pinAllowed ? undefined : `The dock holds ${MAX_DOCK_CATEGORIES} collections`}
             >
               <span className="flex flex-col">
                 Pin to drop dock

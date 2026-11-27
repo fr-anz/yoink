@@ -1,4 +1,4 @@
-import { Globe, Play } from "lucide-react";
+import { Globe, Play } from "../icons";
 
 import { useBlobUrl } from "../../hooks/useBlobUrl";
 import type { SavedItem } from "../../types/vault";

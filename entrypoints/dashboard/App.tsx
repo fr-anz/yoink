@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { FileText, LayoutGrid, SearchX, Settings as SettingsIcon, Upload } from "lucide-react";
+import { FileText, SearchX, Settings as SettingsIcon, Upload } from "../../components/icons";
 import {
   useCallback,
   useDeferredValue,
@@ -14,7 +14,7 @@ import {
 import { BulkBar } from "./BulkBar";
 import { CategoriesPage, folderPreviews } from "./CategoriesPage";
 import { SettingsPage } from "./Settings";
-import { SMART_ICONS, smartLabel, Sidebar } from "./Sidebar";
+import { CategoriesIcon, SMART_ICONS, smartLabel, Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { CategoryModal } from "../../components/CategoryModal";
 import {
@@ -42,7 +42,6 @@ import { snapshotDataTransfer } from "../../lib/drop";
 import { TYPE_LABELS } from "../../lib/labels";
 import {
   countItems,
-  defaultLayoutFor,
   emptyCounts,
   filterAndSort,
   matchesQuery,
@@ -50,13 +49,7 @@ import {
   type SortOrder,
 } from "../../lib/library";
 import { clickSelect, EMPTY_SELECTION, pruneSelection, type Selection } from "../../lib/selection";
-import {
-  ITEM_TYPES,
-  type CategoryLayout,
-  type ItemType,
-  type SavedItem,
-  type UserCategory,
-} from "../../types/vault";
+import { ITEM_TYPES, type ItemType, type SavedItem, type UserCategory } from "../../types/vault";
 
 const viewKey = (v: LibraryView) => `${v.kind}:${v.id}`;
 
@@ -78,12 +71,12 @@ const cardHero = (id: string) =>
   document.querySelector<HTMLImageElement>(`[data-item-id="${CSS.escape(id)}"] img[data-hero]`);
 const viewerHero = () => document.querySelector<HTMLImageElement>("[role=dialog] img[data-hero]");
 
-function emptyMessage(view: LibraryView, filtered: boolean): { title: string; body: string } {
-  if (filtered) return { title: "No matches", body: "No items match these filters." };
+function emptyMessage(view: LibraryView, shown?: ItemType): { title: string; body: string } {
+  if (shown) return { title: "No matches", body: `No ${TYPE_LABELS[shown].toLowerCase()} here.` };
   if (view.kind === "category")
     return {
       title: "Nothing here yet",
-      body: "Drag cards onto this category in the sidebar, or drop content here.",
+      body: "Drop content here, or drag cards onto this collection on the Collections page.",
     };
   switch (view.id) {
     case "all":
@@ -92,7 +85,7 @@ function emptyMessage(view: LibraryView, filtered: boolean): { title: string; bo
         body: "Nothing saved yet. Drag something from any page onto the dock, or drop it here.",
       };
     case "inbox":
-      return { title: "Inbox zero", body: "Every item is filed into a category." };
+      return { title: "Inbox zero", body: "Every item is in a collection." };
     case "pinned":
       return { title: "No pins", body: "Pin items to keep them here." };
     case "trash":
@@ -121,7 +114,6 @@ export function App() {
   const [view, setView] = useState<LibraryView>({ kind: "smart", id: "all" });
   const [types, setTypes] = useState<ItemType[]>([]);
   const [sort, setSort] = useState<SortOrder>("newest");
-  const [layouts, setLayouts] = useState<Record<string, CategoryLayout>>({});
   const [openId, setOpenId] = useState<string | null>(null);
   const [categoryModal, setCategoryModal] = useState<{ category?: UserCategory } | null>(null);
   const [dropping, setDropping] = useState(false);
@@ -173,7 +165,6 @@ export function App() {
   const narrowed = !(view.kind === "smart" && view.id === "all") || types.length > 0;
 
   const category = view.kind === "category" ? categories.find((c) => c.id === view.id) : undefined;
-  const layout = layouts[key] ?? defaultLayoutFor(view, category?.defaultLayout);
 
   const [rawSelection, setSelection] = useState<Selection>(EMPTY_SELECTION);
   const order = useMemo(() => items?.map((i) => i.id) ?? [], [items]);
@@ -211,10 +202,11 @@ export function App() {
     } else location.hash = next;
   }, []);
 
+  /** The type filter lives in the sidebar and carries across views unless `nextTypes` replaces it. */
   const selectView = useCallback(
-    (next: LibraryView) => {
+    (next: LibraryView, nextTypes?: ItemType[]) => {
       setView(next);
-      setTypes([]);
+      if (nextTypes) setTypes(nextTypes);
       setSelection(EMPTY_SELECTION);
       goTo("library");
       scrollRef.current?.scrollTo({ top: 0 });
@@ -223,10 +215,20 @@ export function App() {
     [goTo],
   );
 
-  /** Every on-screen card moves to its place in the new layout. */
-  const changeLayout = (next: CategoryLayout) => {
-    if (next === layout) return;
-    morph(() => setLayouts((all) => ({ ...all, [key]: next })), {
+  /** Filters narrow the library, so changing one from another page returns to it. */
+  const changeTypes = useCallback(
+    (next: ItemType[]) => {
+      setTypes(next);
+      goTo("library");
+      scrollRef.current?.scrollTo({ top: 0 });
+    },
+    [goTo],
+  );
+
+  /** Every on-screen card moves to its place in the new order. */
+  const changeSort = (next: SortOrder) => {
+    if (next === sort) return;
+    morph(() => setSort(next), {
       before: () => nameVisibleItems(scrollRef.current),
       after: () => nameVisibleItems(scrollRef.current),
     });
@@ -293,7 +295,7 @@ export function App() {
       </>
     );
 
-  const empty = emptyMessage(view, types.length > 0);
+  const empty = emptyMessage(view, types[0]);
   const inTrash = view.kind === "smart" && view.id === "trash";
 
   return (
@@ -302,13 +304,10 @@ export function App() {
         view={page === "library" ? view : null}
         onView={selectView}
         counts={counts}
-        categories={categories}
-        hiddenTypes={settings.hiddenTypes}
         page={page}
         onSettings={() => goTo("settings")}
-        onOverview={() => goTo("categories")}
-        onNewCategory={() => setCategoryModal({})}
-        onEditCategory={(c) => setCategoryModal({ category: c })}
+        onCategories={() => goTo("categories")}
+        collections={categories}
         onCaptureInto={captureInto}
         notify={show}
       />
@@ -323,11 +322,7 @@ export function App() {
           </>
         ) : page === "categories" ? (
           <>
-            <PageHeader
-              icon={<LayoutGrid size={18} />}
-              title="Categories"
-              count={categories.length}
-            />
+            <PageHeader icon={<CategoriesIcon size={18} />} title="Collections" />
             <div key="categories" className="min-h-0 flex-1 overflow-y-auto">
               <CategoriesPage
                 categories={categories}
@@ -351,16 +346,14 @@ export function App() {
                 scrollRef.current?.scrollTo({ top: 0 });
               }}
               searching={searching}
-              typeCounts={typeCounts}
-              showChips={
-                view.kind === "category" || ["all", "inbox", "pinned", "trash"].includes(view.id)
-              }
               types={types}
-              onTypes={setTypes}
+              onTypes={changeTypes}
+              offered={ITEM_TYPES.filter(
+                (t) => !settings.hiddenTypes.includes(t) || types.includes(t),
+              )}
+              typeCounts={typeCounts}
               sort={sort}
-              onSort={setSort}
-              layout={layout}
-              onLayout={changeLayout}
+              onSort={changeSort}
               onEditCategory={category ? () => setCategoryModal({ category }) : undefined}
               onEmptyTrash={
                 inTrash
@@ -408,7 +401,7 @@ export function App() {
                     {narrowed ? (
                       <button
                         type="button"
-                        onClick={() => selectView({ kind: "smart", id: "all" })}
+                        onClick={() => selectView({ kind: "smart", id: "all" }, [])}
                         className={`${button("secondary", "sm")} mt-2`}
                       >
                         Search all items
@@ -420,15 +413,18 @@ export function App() {
                 ) : items.length === 0 ? (
                   <EmptyState icon={inTrash ? SmartIcon : FileText} title={empty.title}>
                     <p>{empty.body}</p>
+                    {types.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => changeTypes([])}
+                        className={`${button("secondary", "sm")} mt-2`}
+                      >
+                        Show everything
+                      </button>
+                    )}
                   </EmptyState>
                 ) : (
-                  <LibraryCanvas
-                    key={layout}
-                    layout={layout}
-                    items={items}
-                    scrollRef={scrollRef}
-                    ctx={ctx}
-                  />
+                  <LibraryCanvas layout="masonry" items={items} scrollRef={scrollRef} ctx={ctx} />
                 )}
               </div>
             </div>
