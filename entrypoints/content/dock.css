@@ -500,15 +500,55 @@
   }
 }
 
+/* Gentler, not none: surfaces still fade and slots still take their colour, but nothing
+   slides, scales or settles. The busy spinner keeps turning (it is status). */
 @media (prefers-reduced-motion: reduce) {
   .dock,
   .dock[data-open="true"],
-  .slot,
-  .slot[data-accepted="true"],
   .chip,
   .toast,
-  .spin {
-    transition: none;
+  .toast[data-leaving] {
+    transition: opacity 150ms var(--dock-out);
+  }
+
+  .slot {
+    transition:
+      background 140ms ease-out,
+      color 140ms ease-out,
+      opacity 160ms ease-out,
+      box-shadow 160ms ease-out;
+  }
+
+  .slot[data-accepted="true"] {
     animation: none;
+  }
+}
+
+/* The dock floats over pages it cannot predict: without transparency it is solid. */
+@media (prefers-reduced-transparency: reduce) {
+  .dock,
+  .toast {
+    background: var(--dock-raised);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Higher contrast: solid surfaces with a visible edge on the dock, its slots and toasts. */
+@media (prefers-contrast: more) {
+  .dock,
+  .toast {
+    background: var(--dock-raised);
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--dock-fg) 35%, transparent),
+      0 28px 60px -18px rgb(0 0 0 / 0.35);
+  }
+
+  .slot {
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--dock-fg) 30%, transparent);
+  }
+
+  .slot__hint {
+    color: var(--dock-fg);
   }
 }

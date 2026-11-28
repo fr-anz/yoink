@@ -366,7 +366,7 @@ export function CardActions({
   onMenuChange: (open: boolean) => void;
 }) {
   return (
-    <div className="flex items-center rounded-xl bg-raised/90 p-0.5 shadow-float backdrop-blur-md">
+    <div className="flex items-center rounded-xl bg-raised/90 p-0.5 shadow-float backdrop-blur-md solid:bg-raised">
       <CategoryMenu
         item={item}
         categories={ctx.categories}
@@ -498,7 +498,7 @@ export function CardShell({
         // must never take the click meant for "Unpin" underneath it.
         <span
           aria-label="Pinned"
-          className={`pointer-events-none absolute z-10 flex items-center justify-center rounded-full bg-raised/90 text-ink shadow-raised backdrop-blur-md transition-opacity ${
+          className={`pointer-events-none absolute z-10 flex items-center justify-center rounded-full bg-raised/90 text-ink shadow-raised backdrop-blur-md solid:bg-raised transition-opacity ${
             row ? "bottom-1 left-1 size-5" : "top-2 right-2 size-6"
           } ${row ? "" : "group-hover:opacity-0 group-focus-visible:opacity-0 group-data-kbd:opacity-0 group-data-menu:opacity-0"} ${showCheckbox ? "opacity-0" : ""}`}
         >
@@ -520,7 +520,7 @@ export function CardShell({
           } ${
             selected
               ? "scale-110 bg-ink text-on-ink shadow-raised"
-              : "bg-raised/90 text-transparent shadow-raised backdrop-blur-md hover:text-ink-3"
+              : "bg-raised/90 text-transparent shadow-raised backdrop-blur-md hover:text-ink-3 solid:bg-raised"
           } ${showCheckbox ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}
         >
           <Check size={12} strokeWidth={3} />

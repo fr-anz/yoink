@@ -434,7 +434,7 @@ export function App() {
             </div>
 
             {dropping && (
-              <div className="pointer-events-none absolute inset-2 z-30 flex animate-fade flex-col items-center justify-center gap-3 rounded-[18px] border-2 border-dashed border-ink/20 bg-sheet/85 backdrop-blur-sm">
+              <div className="pointer-events-none absolute inset-2 z-30 flex animate-fade flex-col items-center justify-center gap-3 rounded-[18px] border-2 border-dashed border-ink/20 bg-sheet/85 backdrop-blur-sm solid:bg-sheet">
                 <span className="flex size-14 items-center justify-center rounded-2xl bg-ink text-on-ink shadow-float">
                   <Upload size={22} />
                 </span>

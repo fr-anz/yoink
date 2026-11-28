@@ -2,6 +2,9 @@
 
 /* `dark` class on <html>, set from the theme setting (System / Light / Dark) by useSettings. */
 @custom-variant dark (&:where(.dark, .dark *));
+/* Reduced transparency: pair every translucent surface (`bg-raised/90`, glass buttons)
+   with a solid one, e.g. `solid:bg-raised`. Blur is dropped globally (see the bottom). */
+@custom-variant solid (@media (prefers-reduced-transparency: reduce));
 
 /*
  * Design tokens. Every value has one job (see AGENTS.md → Design system):
@@ -56,6 +59,31 @@
     inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.09),
     0 24px 56px -16px rgb(0 0 0 / 0.75);
   --sh-inset: inset 0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+/* Higher contrast: hairlines and rings you can see, darker secondary text. Depth still
+   comes from tone, but every raised surface also gets an edge. */
+@media (prefers-contrast: more) {
+  :root {
+    --ink-2: #3f3f46;
+    --ink-3: #6b6b73;
+    --line: rgb(0 0 0 / 0.3);
+    --tray: rgb(0 0 0 / 0.07);
+    --tray-strong: rgb(0 0 0 / 0.14);
+    --sh-raised: 0 0 0 1px rgb(0 0 0 / 0.3), 0 1px 2px rgb(0 0 0 / 0.06);
+    --sh-lift: 0 0 0 1px rgb(0 0 0 / 0.35), 0 14px 30px -10px rgb(0 0 0 / 0.2);
+    --sh-float: 0 0 0 1px rgb(0 0 0 / 0.35), 0 24px 56px -16px rgb(0 0 0 / 0.28);
+  }
+  .dark {
+    --ink-2: #d4d4d8;
+    --ink-3: #a1a1aa;
+    --line: rgb(255 255 255 / 0.3);
+    --tray: rgb(255 255 255 / 0.08);
+    --tray-strong: rgb(255 255 255 / 0.16);
+    --sh-raised: 0 0 0 1px rgb(255 255 255 / 0.3);
+    --sh-lift: 0 0 0 1px rgb(255 255 255 / 0.35), 0 14px 30px -10px rgb(0 0 0 / 0.7);
+    --sh-float: 0 0 0 1px rgb(255 255 255 / 0.35), 0 24px 56px -16px rgb(0 0 0 / 0.75);
+  }
 }
 
 @theme inline {
@@ -241,11 +269,28 @@
   animation-duration: 420ms;
 }
 
+/* Reduced motion is gentler motion, not none: entrances fade instead of moving, and
+   transitions keep tone (colour, opacity, shadow) while anything that moves or resizes
+   snaps. This also covers inline transitions (selection thumb, Masonry slides). The
+   busy spinner keeps turning: it is status, not decoration. */
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --animate-rise: fade 150ms ease-out backwards;
+    --animate-pop: fade 150ms ease-out backwards;
+    --animate-menu: fade 150ms ease-out backwards;
+    --animate-dialog: fade 150ms ease-out backwards;
+  }
   *,
   *::before,
   *::after {
-    animation-duration: 1ms !important;
-    transition-duration: 1ms !important;
+    transition-property: opacity, color, background-color, border-color, box-shadow !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  *,
+  *::before,
+  *::after {
+    backdrop-filter: none !important;
   }
 }

@@ -234,7 +234,7 @@ export function App() {
       )}
 
       {dragging && (
-        <div className="pointer-events-none absolute inset-2 z-20 flex animate-fade flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-ink/20 bg-sheet/90 backdrop-blur-sm">
+        <div className="pointer-events-none absolute inset-2 z-20 flex animate-fade flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-ink/20 bg-sheet/90 backdrop-blur-sm solid:bg-sheet">
           <span className="flex size-14 items-center justify-center rounded-2xl bg-ink text-on-ink shadow-float">
             <ArrowDownToLine size={22} />
           </span>

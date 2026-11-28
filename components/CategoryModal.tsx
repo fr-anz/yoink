@@ -193,7 +193,7 @@ export function CategoryModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="category-modal-title"
-      className="fixed inset-0 z-50 flex animate-fade items-start justify-center overflow-y-auto bg-neutral-950/40 p-4 pt-[8vh] backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex animate-fade items-start justify-center overflow-y-auto bg-neutral-950/40 p-4 pt-[8vh] backdrop-blur-sm solid:bg-neutral-950/75"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <form

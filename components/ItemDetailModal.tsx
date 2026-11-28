@@ -111,7 +111,7 @@ function FullImage({
             }
           />
           {!zoomed && (
-            <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-lg bg-black/45 p-1.5 text-white/85 backdrop-blur-md">
+            <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-lg bg-black/45 p-1.5 text-white/85 backdrop-blur-md solid:bg-black/80">
               <ZoomIn size={14} />
             </span>
           )}
@@ -572,7 +572,7 @@ export function ItemDetailModal({
         type="button"
         aria-label={label}
         onClick={() => navigate(target)}
-        className={`absolute top-1/2 ${side} z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 backdrop-blur-md transition-[background-color,transform] duration-150 hover:bg-white/20 active:scale-95`}
+        className={`absolute top-1/2 ${side} z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 backdrop-blur-md solid:bg-neutral-700 transition-[background-color,transform] duration-150 hover:bg-white/20 active:scale-95`}
       >
         {icon}
       </button>
@@ -583,7 +583,7 @@ export function ItemDetailModal({
       role="dialog"
       aria-modal="true"
       aria-label={item.title}
-      className="fixed inset-0 z-50 flex animate-fade bg-neutral-950/80 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex animate-fade bg-neutral-950/80 backdrop-blur-md solid:bg-neutral-950"
     >
       <div
         className="relative flex min-w-0 flex-1 items-center justify-center px-16 py-6"
@@ -596,7 +596,7 @@ export function ItemDetailModal({
         <Media key={item.id} item={item} rise={rise} />
         {nav(next, "Next item", <ChevronRight size={20} />, "right-4")}
         {siblings.length > 1 && index >= 0 && (
-          <span className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/70 tabular-nums backdrop-blur-md">
+          <span className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/70 tabular-nums backdrop-blur-md solid:bg-neutral-800 solid:text-white">
             {index + 1} / {siblings.length}
           </span>
         )}
