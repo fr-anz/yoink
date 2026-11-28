@@ -347,7 +347,27 @@
   max-width: min(420px, calc(100vw - 32px));
   padding: 6px 6px 6px 12px;
   border-radius: 16px;
-  animation: toast-in 280ms var(--dock-out);
+  /* A transition, not keyframes: one node is reused for every notice, and a notice
+     that arrives mid-exit retargets from where the toast is instead of restarting. */
+  transition:
+    opacity 400ms ease,
+    translate 400ms ease;
+}
+
+/* Arrives from the bottom edge, leaves the same way (quick and plain). */
+@starting-style {
+  .toast {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+.toast[data-leaving] {
+  opacity: 0;
+  translate: 0 10px;
+  pointer-events: none;
+  transition-duration: 150ms;
+  transition-timing-function: var(--dock-out);
 }
 
 /* Tone is a shape plus a colour, so it reads without colour vision. */
@@ -401,13 +421,6 @@
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.98);
   }
 }
 

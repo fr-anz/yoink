@@ -55,7 +55,7 @@ test("renders Quick Save plus pinned categories and follows settings live", asyn
   dock.destroy();
 });
 
-test("toasts show Undo for fresh saves and can be dismissed", () => {
+test("toasts show Undo for fresh saves and can be dismissed", async () => {
   const { dock, $ } = mount();
   const item = { id: "a", type: "image", title: "x" } as never;
   dock.pushToast({ status: "saved", item });
@@ -67,7 +67,13 @@ test("toasts show Undo for fresh saves and can be dismissed", () => {
   dock.pushToast({ status: "duplicate", item });
   expect($(".toast__text")?.textContent).toBe("Already saved in Images");
   expect($(".toast__action")).toBeNull();
+  // A new notice reuses the node instead of rebuilding it.
+  const node = $(".toast");
+  dock.pushToast({ status: "saved", item });
+  expect($(".toast")).toBe(node);
   $<HTMLButtonElement>(".toast__close")?.click();
+  expect($(".toast")?.dataset.leaving).toBe("true");
+  await new Promise((r) => setTimeout(r, 250));
   expect($(".toast")).toBeNull();
   dock.destroy();
 });

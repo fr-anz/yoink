@@ -65,6 +65,13 @@ export const selectField = (
   surface: keyof typeof FIELD_SURFACES = "tray",
 ) => `${field(size, surface)} select cursor-pointer pr-8`;
 
+/**
+ * Exit for floating bars and toasts kept mounted by `usePresence`: set `data-leaving`
+ * and include `opacity` and `translate` in the element's transition. Quick and plain.
+ */
+export const leaving =
+  "data-leaving:pointer-events-none data-leaving:translate-y-2 data-leaving:opacity-0 data-leaving:duration-150 data-leaving:ease-out-soft";
+
 /** Floating menus and popovers. */
 export const popover = "rounded-xl bg-raised p-1 text-sm text-ink shadow-float animate-menu";
 

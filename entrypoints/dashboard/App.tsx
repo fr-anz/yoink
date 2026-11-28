@@ -35,6 +35,7 @@ import {
 import { button } from "../../components/ui/styles";
 import { LibraryCanvas } from "../../components/views/VirtualViews";
 import { useCapture } from "../../hooks/useCapture";
+import { usePresence } from "../../hooks/usePresence";
 import { useSearch } from "../../hooks/useSearch";
 import { useSettings } from "../../hooks/useSettings";
 import { db, emptyTrash, listCategories } from "../../lib/db";
@@ -120,6 +121,7 @@ export function App() {
   const [scrolled, setScrolled] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { status, show, capture, undo, dismiss } = useCapture();
+  const toast = usePresence(status);
   const [settings, updateSettings] = useSettings();
 
   // `#settings` and `#categories` route to their pages (the Side Panel gear links to settings).
@@ -174,6 +176,8 @@ export function App() {
     () => items?.filter((i) => selection.ids.has(i.id)) ?? [],
     [items, selection],
   );
+  const bulkVisible = page === "library" && selectedItems.length > 0;
+  const bulk = usePresence(bulkVisible && selectedItems);
   const clearSelection = useCallback(() => setSelection(EMPTY_SELECTION), []);
   const selectAll = useCallback(
     () => setSelection({ ids: new Set(order), anchor: order[0] ?? null }),
@@ -443,10 +447,11 @@ export function App() {
           </>
         )}
 
-        {page === "library" && selectedItems.length > 0 && (
+        {bulk.shown && (
           <div className="absolute bottom-4 left-1/2 z-40 max-w-[calc(100%-2rem)] -translate-x-1/2">
             <BulkBar
-              selected={selectedItems}
+              leaving={bulk.leaving}
+              selected={bulk.shown}
               total={order.length}
               categories={categories}
               currentCategory={category}
@@ -458,19 +463,25 @@ export function App() {
           </div>
         )}
 
-        {status && (
+        {toast.shown && (
           // Feedback never covers controls: with a dialog open it moves to the top edge
-          // (over the viewer's media area, beside its detail panel).
+          // (over the viewer's media area, beside its detail panel). Above the bulk bar it
+          // lifts with a transform, not by animating `bottom` (layout).
           <div
-            className={`z-[60] w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 transition-[bottom] duration-300 ease-out-soft ${
+            className={`z-[60] w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 ${
               openId
                 ? "fixed top-4 left-[calc((100%-368px)/2)]"
                 : categoryModal
                   ? "fixed top-4 left-1/2"
-                  : `absolute left-1/2 ${page === "library" && selectedItems.length ? "bottom-20" : "bottom-4"}`
+                  : `absolute bottom-4 left-1/2 transition-[translate] duration-240 ease-out-soft ${bulkVisible ? "-translate-y-16" : ""}`
             }`}
           >
-            <StatusBar status={status} onUndo={(id) => void undo(id)} onDismiss={dismiss} />
+            <StatusBar
+              status={toast.shown}
+              leaving={toast.leaving}
+              onUndo={(id) => void undo(id)}
+              onDismiss={dismiss}
+            />
           </div>
         )}
       </main>

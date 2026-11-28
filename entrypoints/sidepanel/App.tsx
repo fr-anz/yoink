@@ -17,6 +17,7 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { button } from "../../components/ui/styles";
 import { LibraryCanvas } from "../../components/views/VirtualViews";
 import { useCapture } from "../../hooks/useCapture";
+import { usePresence } from "../../hooks/usePresence";
 import { useSearch } from "../../hooks/useSearch";
 import { useSettings } from "../../hooks/useSettings";
 import { db, listCategories } from "../../lib/db";
@@ -44,6 +45,7 @@ export function App() {
   const [dragging, setDragging] = useState(false);
   const scrollRef = useRef<HTMLElement>(null);
   const { status, show, capture, undo, dismiss } = useCapture();
+  const toast = usePresence(status);
   const [{ hiddenTypes }] = useSettings();
 
   const [search, setSearch] = useState("");
@@ -220,9 +222,14 @@ export function App() {
         </div>
       </main>
 
-      {status && (
+      {toast.shown && (
         <div className="absolute inset-x-3 bottom-3 z-30">
-          <StatusBar status={status} onUndo={(id) => void undo(id)} onDismiss={dismiss} />
+          <StatusBar
+            status={toast.shown}
+            leaving={toast.leaving}
+            onUndo={(id) => void undo(id)}
+            onDismiss={dismiss}
+          />
         </div>
       )}
 

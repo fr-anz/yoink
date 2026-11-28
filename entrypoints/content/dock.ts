@@ -10,6 +10,8 @@ import type { AppSettings, CapturePayload, CaptureResult } from "../../types/vau
 const QUICK_SAVE = "quick";
 const TONE_ICONS = { ok: "check", info: "info", error: "alert" } as const;
 const TOAST_MS = 5000;
+/** Exit length in dock.css (`.toast[data-leaving]`); removal waits for it, plus slack. */
+const TOAST_EXIT_MS = 150;
 /** `dragover` fires every few hundred ms during any drag; silence means it ended unseen. */
 const DRAG_IDLE_MS = 1500;
 /** Movement after a press on a video that starts a pointer drag (smaller is a click). */
@@ -68,6 +70,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
   let slotsKey = "";
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let toastLeaveTimer: ReturnType<typeof setTimeout> | undefined;
   let toastEl: HTMLElement | null = null;
 
   const root = el("div", "root");
@@ -135,43 +138,60 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
 
   function showToast(notice: Notice) {
     clearTimeout(toastTimer);
-    toastEl?.remove();
-    const toast = el("div", `toast toast--${notice.tone}`);
+    clearTimeout(toastLeaveTimer);
+    // One node for every notice: a new one ("Saving…" → "Saved") updates it in place, so
+    // the toast never blinks out and its entrance (a transition) is never restarted.
+    const toast = toastEl ?? el("div");
+    toast.className = `toast toast--${notice.tone}`;
+    delete toast.dataset.leaving;
     toast.setAttribute("role", "status");
     toast.setAttribute("aria-live", "polite");
+    const parts: Node[] = [];
     const toneIcon = el("span", "toast__icon");
     toneIcon.append(
       notice.tone === "busy"
         ? icon(doc, "loader", 16, "spin")
         : icon(doc, TONE_ICONS[notice.tone], 16),
     );
-    toast.append(toneIcon);
+    parts.push(toneIcon);
     const text = el("span", "toast__text");
     text.textContent = notice.text;
-    toast.append(text);
+    parts.push(text);
     const { undoItemId } = notice;
     if (undoItemId) {
       const undoBtn = el("button", "toast__action");
       undoBtn.type = "button";
       undoBtn.append(icon(doc, "undo", 14), " Undo");
       undoBtn.addEventListener("click", () => void undo(undoItemId));
-      toast.append(undoBtn);
+      parts.push(undoBtn);
     }
     const close = el("button", "toast__close");
     close.type = "button";
     close.setAttribute("aria-label", "Dismiss");
     close.append(icon(doc, "x", 14));
     close.addEventListener("click", hideToast);
-    toast.append(close);
-    root.append(toast);
+    parts.push(close);
+    toast.replaceChildren(...parts);
+    if (!toastEl) root.append(toast);
     toastEl = toast;
     if (notice.tone !== "busy") toastTimer = setTimeout(hideToast, TOAST_MS);
   }
 
+  /** Leave by the edge it arrived from, then remove (a new notice meanwhile keeps it). */
   function hideToast() {
     clearTimeout(toastTimer);
-    toastEl?.remove();
-    toastEl = null;
+    const toast = toastEl;
+    if (!toast || toast.dataset.leaving) return;
+    toast.dataset.leaving = "true";
+    const remove = () => {
+      clearTimeout(toastLeaveTimer);
+      if (!toast.dataset.leaving) return;
+      toast.remove();
+      if (toastEl === toast) toastEl = null;
+    };
+    toast.addEventListener("transitionend", remove, { once: true });
+    // No transitionend under reduced motion (no transition) or in a hidden tab.
+    toastLeaveTimer = setTimeout(remove, TOAST_EXIT_MS + 50);
   }
 
   // ---- drag lifecycle ---------------------------------------------------------
@@ -408,6 +428,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
       endPointerDrag();
       clearTimeout(idleTimer);
       clearTimeout(toastTimer);
+      clearTimeout(toastLeaveTimer);
       root.remove();
     },
   };

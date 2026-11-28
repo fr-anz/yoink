@@ -23,7 +23,7 @@ import {
 import type { Notice } from "../../lib/labels";
 import type { SavedItem, UserCategory } from "../../types/vault";
 import { CategoryGlyph } from "../../components/cards/CardActions";
-import { menuItem, popover } from "../../components/ui/styles";
+import { leaving as leavingStyle, menuItem, popover } from "../../components/ui/styles";
 
 const plural = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
 
@@ -124,6 +124,8 @@ interface Props {
   onSelectAll: () => void;
   onClear: () => void;
   notify: (notice: Notice) => void;
+  /** Set while `usePresence` keeps it mounted to play its exit. */
+  leaving?: boolean;
 }
 
 /** Floating action bar for the Dashboard multi-selection. */
@@ -136,6 +138,7 @@ export function BulkBar({
   onSelectAll,
   onClear,
   notify,
+  leaving = false,
 }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const ids = selected.map((i) => i.id);
@@ -255,7 +258,8 @@ export function BulkBar({
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setConfirmDelete(false);
       }}
-      className="flex animate-rise items-center gap-0.5 rounded-2xl bg-ink p-1.5 text-on-ink shadow-float"
+      data-leaving={leaving || undefined}
+      className={`flex animate-rise items-center gap-0.5 rounded-2xl bg-ink p-1.5 text-on-ink shadow-float transition-[opacity,translate] ${leavingStyle}`}
     >
       <span className="rounded-[10px] bg-on-ink/10 px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap tabular-nums">
         {selected.length} selected
