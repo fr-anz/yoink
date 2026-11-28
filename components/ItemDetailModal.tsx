@@ -5,6 +5,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Image as ImageIcon,
   Link as LinkIcon,
   Pin,
   PinOff,
@@ -38,7 +39,8 @@ import {
   TYPE_ICONS,
 } from "./itemMeta";
 import { button, field, selectField } from "./ui/styles";
-import { useBlobUrl } from "../hooks/useBlobUrl";
+import { useBlob, useBlobUrl } from "../hooks/useBlobUrl";
+import { displayTitle } from "../lib/display";
 import {
   db,
   hardDeleteItem,
@@ -112,7 +114,7 @@ function FullImage({
   size?: { width: number; height: number };
   hero?: boolean;
 }) {
-  const full = useBlobUrl(hash);
+  const { url: full, missing } = useBlob(hash);
   const thumb = useBlobUrl(full ? undefined : placeholder);
   const src = full ?? thumb;
   const [zoomed, setZoomed] = useState(false);
@@ -145,7 +147,12 @@ function FullImage({
     return () => view.removeEventListener("wheel", onWheel);
   }, []);
 
-  if (!src) return null;
+  if (!src)
+    return missing ? (
+      <p className="flex h-full items-center justify-center gap-2 text-sm text-white/60">
+        <ImageIcon size={16} /> This image is missing from your library.
+      </p>
+    ) : null;
   const fit: CSSProperties | undefined =
     size?.width && size.height
       ? {
@@ -275,7 +282,8 @@ function GalleryThumb({
   active: boolean;
   onClick: () => void;
 }) {
-  const src = useBlobUrl(hash);
+  const { url: src, missing } = useBlob(hash);
+  if (missing) return null;
   return (
     <button
       type="button"
@@ -329,7 +337,8 @@ function Media({ item, rise }: { item: SavedItem; rise: boolean }) {
   if (item.type === "quote") {
     return (
       <blockquote
-        className={`max-w-2xl ${enter} p-10 font-serif text-2xl leading-relaxed whitespace-pre-line text-white/90`}
+        dir="auto"
+        className={`max-h-full max-w-2xl overflow-y-auto ${enter} p-10 font-serif text-2xl leading-relaxed whitespace-pre-line text-white/90 wrap-anywhere`}
       >
         {item.quoteMeta?.text}
       </blockquote>
@@ -338,7 +347,8 @@ function Media({ item, rise }: { item: SavedItem; rise: boolean }) {
   if (item.type === "post") {
     return (
       <p
-        className={`max-w-2xl ${enter} p-10 text-lg leading-relaxed whitespace-pre-line text-white/90`}
+        dir="auto"
+        className={`max-h-full max-w-2xl overflow-y-auto ${enter} p-10 text-lg leading-relaxed whitespace-pre-line text-white/90 wrap-anywhere`}
       >
         {item.postMeta?.bodyText || item.title}
       </p>
@@ -351,7 +361,12 @@ function Media({ item, rise }: { item: SavedItem; rise: boolean }) {
       className={`max-h-[70vh] max-w-full ${enter} rounded-2xl object-contain shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]`}
     />
   ) : (
-    <p className={`${enter} p-10 text-center text-white/60`}>{item.description ?? item.url}</p>
+    <p
+      dir="auto"
+      className={`max-h-full max-w-2xl overflow-y-auto ${enter} p-10 text-center text-white/60 wrap-anywhere`}
+    >
+      {item.description ?? item.url}
+    </p>
   );
 }
 
@@ -481,9 +496,13 @@ function DetailPanel({
         </button>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4">
+      {/* Children keep their height and the column scrolls: shrinking them clipped a long
+          title mid-glyph. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4 *:shrink-0">
         <textarea
           aria-label="Title"
+          dir="auto"
+          placeholder={displayTitle(item)}
           // Fallback height where `field-sizing: content` is unsupported (Firefox).
           rows={Math.min(3, Math.ceil(title.length / 30) || 1)}
           className="field-sizing-content -mx-2 resize-none rounded-lg bg-transparent px-2 py-1 text-lg leading-snug font-semibold outline-none transition-colors hover:bg-tray focus:bg-tray"
@@ -558,19 +577,22 @@ function DetailPanel({
                     type="button"
                     aria-pressed={on}
                     onClick={() => void setCategoryOnItems(db, [item.id], c.id, { remove: on })}
-                    className={`inline-flex h-7 items-center gap-1.5 rounded-full pr-2.5 pl-1 text-xs font-medium transition-[background-color,color,transform] duration-150 active:scale-95 ${
+                    title={c.name}
+                    className={`inline-flex h-7 max-w-full items-center gap-1.5 rounded-full pr-2.5 pl-1 text-xs font-medium transition-[background-color,color,transform] duration-150 active:scale-95 ${
                       on ? "text-white shadow-raised" : "bg-tray text-ink-2 hover:bg-tray-strong"
                     }`}
                     style={on ? { backgroundColor: c.color || "#525252" } : undefined}
                   >
                     {on ? (
-                      <span className="flex size-5 items-center justify-center rounded-full bg-white/20 text-2xs">
+                      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-white/20 text-2xs">
                         {c.icon || "📁"}
                       </span>
                     ) : (
                       <CategoryGlyph category={c} />
                     )}
-                    {c.name}
+                    <span dir="auto" className="min-w-0 truncate">
+                      {c.name}
+                    </span>
                   </button>
                 );
               })}
@@ -729,7 +751,7 @@ export function ItemDetailModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={item.title}
+      aria-label={displayTitle(item)}
       data-leaving={leaving || undefined}
       className={`group/viewer fixed inset-0 z-50 flex animate-fade bg-neutral-950/85 transition-opacity duration-150 ease-out-soft solid:bg-neutral-950 data-leaving:pointer-events-none data-leaving:opacity-0`}
     >

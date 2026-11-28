@@ -1,4 +1,5 @@
 import { useBlobUrl } from "../../hooks/useBlobUrl";
+import { displayTitle } from "../../lib/display";
 import { TYPE_LABELS } from "../../lib/labels";
 import type { SavedItem } from "../../types/vault";
 import { formatTimestamp, PLATFORM_LABELS, TYPE_ICONS } from "../itemMeta";
@@ -55,10 +56,14 @@ export function ItemRow({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{item.title}</p>
+        <p dir="auto" className="truncate text-sm font-medium">
+          {displayTitle(item)}
+        </p>
         <p className="flex items-center gap-1.5 truncate text-xs text-ink-3">
           {item.faviconHash && <Favicon hash={item.faviconHash} className="size-3.5" />}
-          <span className="truncate">{rowSubtitle(item)}</span>
+          <span dir="auto" className="truncate">
+            {rowSubtitle(item)}
+          </span>
         </p>
       </div>
     </CardShell>

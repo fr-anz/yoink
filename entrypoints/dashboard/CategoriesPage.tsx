@@ -158,7 +158,9 @@ function Folder({
       )}
       <FolderTile {...tile} over={over === "into"} />
       <span className="flex max-w-full flex-col gap-0.5">
-        <span className="truncate text-sm font-semibold">{name}</span>
+        <span dir="auto" className="truncate text-sm font-semibold">
+          {name}
+        </span>
         {meta && <span className="truncate text-xs text-ink-3">{meta}</span>}
       </span>
     </button>

@@ -120,6 +120,8 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
         const text = el("span", "slot__text");
         const label = el("span", "slot__label");
         label.textContent = s.name;
+        // Right-to-left names truncate at their own end.
+        label.dir = "auto";
         text.append(label);
         if (s.hint) {
           const hint = el("span", "slot__hint");

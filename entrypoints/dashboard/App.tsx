@@ -106,7 +106,7 @@ function PageHeader({ icon, title, count }: { icon: ReactNode; title: string; co
         <span className="text-ink-3">{icon}</span>
         {title}
       </h2>
-      {count !== undefined && <span className="text-sm text-ink-3 tabular-nums">{count}</span>}
+      {!!count && <span className="text-sm text-ink-3 tabular-nums">{count.toLocaleString()}</span>}
     </header>
   );
 }

@@ -2,6 +2,9 @@ import { listCategories, type VaultDB } from "./db";
 import { MAX_DOCK_CATEGORIES, updateSettings } from "./settings";
 import type { DockCategory, UserCategory } from "../types/vault";
 
+/** Longest collection name the editor accepts (imports are kept as they are). */
+export const MAX_CATEGORY_NAME = 60;
+
 /** Pinned categories in sidebar order, capped to the dock's slot count. */
 export function toDockCategories(categories: readonly UserCategory[]): DockCategory[] {
   return categories

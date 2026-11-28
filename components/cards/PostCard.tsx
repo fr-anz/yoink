@@ -1,10 +1,13 @@
-import { useBlobUrl } from "../../hooks/useBlobUrl";
+import { useBlob, useBlobUrl } from "../../hooks/useBlobUrl";
+import { displayTitle, initialOf } from "../../lib/display";
 import type { SavedItem } from "../../types/vault";
 import { PLATFORM_LABELS } from "../itemMeta";
 import { CardShell, type CardContext } from "./CardActions";
 
+/** One attachment tile; a missing blob (a damaged import) leaves no empty square. */
 function Attachment({ hash }: { hash: string }) {
-  const src = useBlobUrl(hash);
+  const { url: src, missing } = useBlob(hash);
+  if (missing) return null;
   return (
     <div className="aspect-square overflow-hidden rounded-xl bg-tray">
       {src && (
@@ -27,7 +30,7 @@ export function Avatar({ hash, name }: { hash?: string; name?: string }) {
       {src ? (
         <img decoding="async" src={src} alt="" className="h-full w-full object-cover" />
       ) : (
-        name?.replace(/^[@ur/]+/, "")[0]
+        initialOf(name)
       )}
     </div>
   );
@@ -51,13 +54,27 @@ export function PostCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
       <header className="flex items-center gap-2.5">
         <Avatar hash={meta?.authorAvatarHash} name={author} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{meta?.authorName ?? item.domain}</p>
-          {meta?.authorHandle && <p className="truncate text-xs text-ink-3">{meta.authorHandle}</p>}
+          <p dir="auto" className="truncate text-sm font-semibold">
+            {meta?.authorName ?? item.domain}
+          </p>
+          {meta?.authorHandle && (
+            <p dir="auto" className="truncate text-xs text-ink-3">
+              {meta.authorHandle}
+            </p>
+          )}
         </div>
       </header>
-      {showTitle && <p className="text-sm leading-snug font-semibold">{item.title}</p>}
+      {showTitle && (
+        <p dir="auto" className="text-sm leading-snug font-semibold wrap-anywhere">
+          {displayTitle(item)}
+        </p>
+      )}
       {meta?.bodyText && (
-        <p className="line-clamp-6 text-sm leading-relaxed whitespace-pre-line text-ink-2">
+        // `wrap-anywhere`: a pasted URL has no break points and ran past the card.
+        <p
+          dir="auto"
+          className="line-clamp-6 text-sm leading-relaxed whitespace-pre-line text-ink-2 wrap-anywhere"
+        >
           {meta.bodyText}
         </p>
       )}

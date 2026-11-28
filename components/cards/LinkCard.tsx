@@ -1,6 +1,7 @@
 import { Globe, Play } from "../icons";
 
 import { useBlobUrl } from "../../hooks/useBlobUrl";
+import { displayTitle } from "../../lib/display";
 import type { SavedItem } from "../../types/vault";
 import { formatTimestamp, PLATFORM_LABELS } from "../itemMeta";
 import { CardShell, type CardContext } from "./CardActions";
@@ -53,13 +54,17 @@ export function LinkCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
         </div>
       )}
       <div className="flex flex-col gap-1 px-2 pt-2.5 pb-2">
-        <p className="line-clamp-2 text-sm leading-snug font-semibold">{item.title}</p>
+        <p dir="auto" className="line-clamp-2 text-sm leading-snug font-semibold wrap-anywhere">
+          {displayTitle(item)}
+        </p>
         {item.description && (
-          <p className="line-clamp-2 text-xs leading-relaxed text-ink-2">{item.description}</p>
+          <p dir="auto" className="line-clamp-2 text-xs leading-relaxed text-ink-2 wrap-anywhere">
+            {item.description}
+          </p>
         )}
         <div className="mt-1 flex items-center gap-1.5 text-xs text-ink-3">
           <Favicon hash={item.faviconHash} className="size-3.5" />
-          <span className="truncate">
+          <span dir="auto" className="truncate">
             {video
               ? [PLATFORM_LABELS[video.platform], video.channelName].filter(Boolean).join(" · ")
               : item.domain}

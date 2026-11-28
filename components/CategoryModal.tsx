@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { FolderTile } from "./FolderTile";
 import { button, field, selectField } from "./ui/styles";
-import { canPin, syncDockCategories } from "../lib/categories";
+import { canPin, MAX_CATEGORY_NAME, syncDockCategories } from "../lib/categories";
 import {
   addCategory,
   applyRulesToExisting,
@@ -246,6 +246,7 @@ export function CategoryModal({
                     required
                     className={field()}
                     placeholder="e.g. UI Inspo"
+                    maxLength={MAX_CATEGORY_NAME}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                   />

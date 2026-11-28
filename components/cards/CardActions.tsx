@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 import { db, moveToTrash, setCategoryOnItems, updateItem } from "../../lib/db";
 import type { Notice } from "../../lib/labels";
 import type { SavedItem, UserCategory } from "../../types/vault";
+import { displayTitle } from "../../lib/display";
 import { copyImage } from "../actions";
 import { setStackDragImage } from "../dragImage";
 import { openInNewTab, openUrlFor } from "../itemMeta";
@@ -418,7 +419,7 @@ export function CardShell({
   return (
     <article
       tabIndex={0}
-      aria-label={item.title}
+      aria-label={displayTitle(item)}
       aria-selected={selection ? selected : undefined}
       data-item-id={item.id}
       data-menu={menuOpen || undefined}
@@ -513,7 +514,7 @@ export function CardShell({
           type="button"
           role="checkbox"
           aria-checked={selected}
-          aria-label={`Select ${item.title}`}
+          aria-label={`Select ${displayTitle(item)}`}
           onClick={(e) => {
             e.stopPropagation();
             selection.onSelect(item, e.shiftKey);
