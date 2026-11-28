@@ -14,6 +14,7 @@ const DOCK_ICONS = {
   alert: "circleAlert",
   info: "info",
   x: "x",
+  video: "video",
 } satisfies Record<string, keyof typeof CORE_ICONS>;
 
 export type IconName = keyof typeof DOCK_ICONS;

@@ -16,6 +16,12 @@ const TOAST_EXIT_MS = 150;
 const DRAG_IDLE_MS = 1500;
 /** Movement after a press on a video that starts a pointer drag (smaller is a click). */
 const POINTER_DRAG_PX = 8;
+/** The slot that took a drop settles for this long before the dock leaves (dock.css). */
+const ACCEPT_MS = 160;
+/** The drag chip's release animation (dock.css `.chip[data-state]`), plus slack. */
+const CHIP_EXIT_MS = 200;
+/** Where the drag chip sits from the pointer: below-right, clear of the slot under it. */
+const CHIP_OFFSET = 14;
 
 interface ActiveDrag {
   payload?: CapturePayload;
@@ -71,6 +77,9 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let toastLeaveTimer: ReturnType<typeof setTimeout> | undefined;
+  let acceptTimer: ReturnType<typeof setTimeout> | undefined;
+  let accepting = false;
+  let chip: HTMLElement | null = null;
   let toastEl: HTMLElement | null = null;
 
   const root = el("div", "root");
@@ -194,12 +203,77 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     toastLeaveTimer = setTimeout(remove, TOAST_EXIT_MS + 50);
   }
 
+  /**
+   * The slot that took the drop settles (dock.css `[data-accepted]`), so the save reads
+   * as caused by the drop, then the dock leaves. `close()` calls during it (the window's
+   * drop and dragend listeners) leave the dock open until it ends.
+   */
+  function accept(slotId: string) {
+    const slot = [...(dock.children as HTMLCollectionOf<HTMLElement>)].find(
+      (node) => node.dataset.slot === slotId,
+    );
+    if (!slot) return;
+    clearTimeout(acceptTimer);
+    accepting = true;
+    slot.dataset.accepted = "true";
+    acceptTimer = setTimeout(() => {
+      accepting = false;
+      delete slot.dataset.accepted;
+      if (!drag) setOpen(false);
+    }, ACCEPT_MS);
+  }
+
+  // ---- pointer-drag chip --------------------------------------------------------
+
+  /**
+   * A token for pointer drags (videos), which have no native drag image. It follows the
+   * pointer 1:1 (transform written per move, never transitioned) and shows the frame
+   * being saved when the video exposes one.
+   */
+  function showChip(video: Element, x: number, y: number) {
+    const node = el("div", "chip");
+    const v = video as HTMLVideoElement;
+    let frame: HTMLCanvasElement | null = null;
+    try {
+      if (v.videoWidth && v.videoHeight) {
+        frame = el("canvas", "chip__frame");
+        frame.width = 144;
+        frame.height = Math.round(
+          Math.min(Math.max((144 * v.videoHeight) / v.videoWidth, 80), 144),
+        );
+        const ctx = frame.getContext("2d");
+        if (ctx) ctx.drawImage(v, 0, 0, frame.width, frame.height);
+        else frame = null;
+      }
+    } catch {
+      frame = null;
+    }
+    if (frame) node.append(frame);
+    const badge = el("span", frame ? "chip__badge" : "chip__icon");
+    badge.append(icon(doc, "video", frame ? 13 : 20));
+    node.append(badge);
+    root.append(node);
+    chip = node;
+    moveChip(x, y);
+  }
+  const moveChip = (x: number, y: number) => {
+    if (chip) chip.style.transform = `translate3d(${x + CHIP_OFFSET}px, ${y + CHIP_OFFSET}px, 0)`;
+  };
+  /** Release: shrink into the slot it was dropped on, or fade where it was let go. */
+  function endChip(dropped: boolean) {
+    const node = chip;
+    if (!node) return;
+    chip = null;
+    node.dataset.state = dropped ? "drop" : "cancel";
+    setTimeout(() => node.remove(), CHIP_EXIT_MS);
+  }
+
   // ---- drag lifecycle ---------------------------------------------------------
 
   const close = () => {
     clearTimeout(idleTimer);
     drag = null;
-    setOpen(false);
+    if (!accepting) setOpen(false);
     endPointerDrag();
   };
   const bump = () => {
@@ -209,6 +283,8 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
   };
   const begin = (next: ActiveDrag) => {
     drag = next;
+    clearTimeout(acceptTimer);
+    accepting = false;
     setOpen(true);
     bump();
   };
@@ -234,6 +310,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     press = null;
     if (!pointerDragging) return;
     pointerDragging = false;
+    endChip(false);
     doc.documentElement.style.cursor = savedCursor;
     // The release must not also play/pause the video.
     swallowUntil = Date.now() + 400;
@@ -256,6 +333,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
         return;
       }
       pointerDragging = true;
+      showChip(press.video, e.clientX, e.clientY);
       savedCursor = doc.documentElement.style.cursor;
       doc.documentElement.style.cursor = "grabbing";
       begin({ ...found, files: false });
@@ -264,6 +342,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
       sendMessage({ type: "DRAG_CONTEXT", payload: found.payload }).catch(() => {});
     }
     e.preventDefault();
+    moveChip(e.clientX, e.clientY);
     setHover(slotAt(e.clientX, e.clientY));
   };
   const onPointerUp = (e: PointerEvent) => {
@@ -273,6 +352,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     }
     const slot = slotAt(e.clientX, e.clientY);
     const current = drag;
+    endChip(Boolean(slot && current));
     endPointerDrag();
     e.stopPropagation();
     if (slot && current) void save(slot, current, [], undefined);
@@ -356,6 +436,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
   ) {
     const categoryId = slot === QUICK_SAVE ? undefined : slot;
     const categoryName = settings.pinnedDockCategories.find((c) => c.id === categoryId)?.name;
+    accept(slot);
     close();
 
     showToast({ text: "Saving…", tone: "busy" });
@@ -429,6 +510,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
       clearTimeout(idleTimer);
       clearTimeout(toastTimer);
       clearTimeout(toastLeaveTimer);
+      clearTimeout(acceptTimer);
       root.remove();
     },
   };

@@ -78,6 +78,30 @@ test("toasts show Undo for fresh saves and can be dismissed", async () => {
   dock.destroy();
 });
 
+test("the slot that takes a drop settles before the dock leaves", async () => {
+  const { win, dock, $, $$ } = mount();
+  // A file dragged in from the desktop opens the dock (no page element needed).
+  const fileDrag = (type: string) => {
+    const e = new win.DragEvent(type, { bubbles: true, composed: true });
+    Object.defineProperty(e, "dataTransfer", {
+      value: { types: ["Files"], files: [], getData: () => "" },
+    });
+    return e as unknown as Event;
+  };
+  win.document.body.dispatchEvent(fileDrag("dragenter") as never);
+  expect($(".dock")?.dataset.open).toBe("true");
+
+  const [quick] = $$(".slot");
+  quick?.dispatchEvent(fileDrag("drop"));
+  // The window's own drop listener ran too; the dock stays while the slot settles.
+  expect(quick?.dataset.accepted).toBe("true");
+  expect($(".dock")?.dataset.open).toBe("true");
+  await new Promise((r) => setTimeout(r, 220));
+  expect(quick?.dataset.accepted).toBeUndefined();
+  expect($(".dock")?.dataset.open).toBe("false");
+  dock.destroy();
+});
+
 test("destroy removes the dock and stops reacting to settings", async () => {
   const { dock, container } = mount();
   dock.destroy();

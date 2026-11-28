@@ -338,6 +338,82 @@
   transform: translateY(-6px) scale(1.04);
 }
 
+/* The slot that took a drop settles (a short press-in) before the dock leaves, so the
+   save reads as caused by the drop. Uses `scale`, which composes with the hover transform. */
+.slot[data-accepted="true"] {
+  animation: slot-accept 160ms var(--dock-out);
+}
+
+@keyframes slot-accept {
+  40% {
+    scale: 0.95;
+  }
+}
+
+/* Token for pointer drags (videos have no native drag image). Its transform is the
+   pointer position, written on every move and never transitioned; only its arrival
+   and release animate. */
+.chip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 3px;
+  pointer-events: none;
+  color: var(--dock-fg);
+  background: var(--dock-raised);
+  border-radius: 12px;
+  box-shadow:
+    var(--dock-slot-shadow),
+    0 14px 30px -10px rgb(0 0 0 / 0.35);
+  transition:
+    opacity 150ms var(--dock-out),
+    scale 150ms var(--dock-out);
+}
+
+@starting-style {
+  .chip {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+
+.chip__frame {
+  display: block;
+  width: 72px;
+  height: auto;
+  border-radius: 9px;
+}
+
+.chip__badge {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: inline-flex;
+  padding: 4px;
+  color: var(--dock-on-ink);
+  background: var(--dock-ink);
+  border-radius: 999px;
+}
+
+.chip__icon {
+  display: inline-flex;
+}
+
+.chip[data-state="drop"] {
+  opacity: 0;
+  scale: 0.6;
+}
+
+.chip[data-state="cancel"] {
+  opacity: 0;
+}
+
 .toast {
   right: 16px;
   bottom: 16px;
@@ -428,6 +504,8 @@
   .dock,
   .dock[data-open="true"],
   .slot,
+  .slot[data-accepted="true"],
+  .chip,
   .toast,
   .spin {
     transition: none;

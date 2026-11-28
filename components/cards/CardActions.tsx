@@ -16,6 +16,7 @@ import { db, moveToTrash, setCategoryOnItems, updateItem } from "../../lib/db";
 import type { Notice } from "../../lib/labels";
 import type { SavedItem, UserCategory } from "../../types/vault";
 import { copyImage } from "../actions";
+import { setStackDragImage } from "../dragImage";
 import { openInNewTab, openUrlFor } from "../itemMeta";
 import { field, menuItem, popover, tint } from "../ui/styles";
 
@@ -444,6 +445,7 @@ export function CardShell({
         const ids = selection?.dragIds(item) ?? [item.id];
         e.dataTransfer.setData(ITEM_DRAG_TYPE, ids.join("\n"));
         e.dataTransfer.effectAllowed = "copyMove";
+        setStackDragImage(e.nativeEvent, ids, e.currentTarget);
       }}
       onClick={(e) => {
         if (selection && (selection.active || e.shiftKey || e.metaKey || e.ctrlKey)) {
