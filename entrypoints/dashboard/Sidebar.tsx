@@ -70,7 +70,7 @@ function NavRow({
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {count !== undefined && count > 0 && (
-        <span className="text-[11px] text-ink-3 tabular-nums">{count}</span>
+        <span className="text-2xs text-ink-3 tabular-nums">{count}</span>
       )}
     </button>
   );

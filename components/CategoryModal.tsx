@@ -228,7 +228,7 @@ export function CategoryModal({
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <div className="flex items-end gap-2">
-                <label className="flex w-14 flex-col gap-1 text-[11px] font-medium text-ink-3">
+                <label className="flex w-14 flex-col gap-1 text-2xs font-medium text-ink-3">
                   Icon
                   <input
                     className={`${field()} text-center`}
@@ -239,7 +239,7 @@ export function CategoryModal({
                     aria-label="Icon (emoji)"
                   />
                 </label>
-                <label className="flex flex-1 flex-col gap-1 text-[11px] font-medium text-ink-3">
+                <label className="flex flex-1 flex-col gap-1 text-2xs font-medium text-ink-3">
                   Name
                   <input
                     ref={nameRef}

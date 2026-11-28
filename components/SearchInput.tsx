@@ -68,7 +68,7 @@ export function SearchInput({
           <X size={14} />
         </button>
       ) : (
-        <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded-md bg-raised px-1.5 py-px font-sans text-[10px] text-ink-3 shadow-raised">
+        <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded-md bg-raised px-1.5 py-px font-sans text-3xs text-ink-3 shadow-raised">
           /
         </kbd>
       )}

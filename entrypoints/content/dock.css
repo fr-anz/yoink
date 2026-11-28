@@ -266,6 +266,8 @@
 
 .slot__hint {
   font-size: var(--hint-size);
+  /* Small text reads better with a touch of positive tracking. */
+  letter-spacing: 0.015em;
   font-weight: 400;
   color: var(--dock-muted);
 }

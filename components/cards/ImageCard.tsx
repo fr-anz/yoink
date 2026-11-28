@@ -31,7 +31,7 @@ export function ImageCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) 
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-1 bg-gradient-to-t from-black/65 via-black/25 to-transparent px-3 pt-8 pb-2.5 opacity-0 transition-[opacity,transform] duration-200 ease-out-soft group-hover:translate-y-0 group-hover:opacity-100">
         <p className="truncate text-xs font-medium text-white">{item.title}</p>
-        {item.domain && <p className="truncate text-[11px] text-white/70">{item.domain}</p>}
+        {item.domain && <p className="truncate text-2xs text-white/70">{item.domain}</p>}
       </div>
     </CardShell>
   );

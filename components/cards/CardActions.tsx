@@ -340,7 +340,7 @@ export function CategoryGlyph({
     <span
       aria-hidden
       className={`inline-flex shrink-0 items-center justify-center leading-none ${
-        size === "md" ? "size-7 rounded-lg text-sm" : "size-5 rounded-md text-[11px]"
+        size === "md" ? "size-7 rounded-lg text-sm" : "size-5 rounded-md text-2xs"
       }`}
       style={{ backgroundColor: tint(category.color) }}
     >
