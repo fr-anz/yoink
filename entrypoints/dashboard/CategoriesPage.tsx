@@ -1,5 +1,5 @@
 import { Plus } from "../../components/icons";
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 
 import { readDraggedItemIds } from "../../components/cards/CardActions";
 import { FolderTile } from "../../components/FolderTile";
@@ -13,6 +13,14 @@ import type { SavedItem, UserCategory } from "../../types/vault";
 const MAX_PAPERS = 3;
 /** A folder being dragged to a new place (the order is the dock's slot order too). */
 const CATEGORY_DRAG_TYPE = "application/x-yoink-category";
+
+/**
+ * Entrance delay for the folder at `index` when the page opens: one stagger for the
+ * grid, quick at first and easing off, done by 320ms so it never feels like waiting.
+ */
+const staggerMs = (index: number) => Math.min(320, Math.round(45 * index ** 0.8));
+/** After this the page has arrived: folders added later rise in on their own, at once. */
+const ENTRANCE_MS = 700;
 
 /** View-transition name for a folder (ids may start with a digit). */
 const folderName = (id: string) => `folder-${id.replace(/[^\w-]/g, "_")}`;
@@ -88,6 +96,7 @@ function Folder({
   onDrop,
   reorderId,
   onReorder,
+  enterDelay,
   ...tile
 }: {
   name: string;
@@ -97,6 +106,8 @@ function Folder({
   /** Set on user categories: the folder can be dragged, and others dropped beside it. */
   reorderId?: string;
   onReorder?: (movedId: string, side: "before" | "after") => void;
+  /** Entrance delay (ms) while the page is arriving. */
+  enterDelay?: number;
 } & Parameters<typeof FolderTile>[0]) {
   // "into": content is dropped into the folder; "before"/"after": a folder lands beside it.
   const [over, setOver] = useState<"into" | "before" | "after" | null>(null);
@@ -106,6 +117,7 @@ function Folder({
       type="button"
       onClick={onOpen}
       data-folder-id={reorderId}
+      style={enterDelay ? { animationDelay: `${enterDelay}ms` } : undefined}
       draggable={Boolean(reorderId)}
       onDragStart={(e) => {
         if (!reorderId) return;
@@ -177,6 +189,11 @@ export function CategoriesPage({
 }) {
   const inbox = counts.smart.inbox;
   const grid = useRef<HTMLDivElement>(null);
+  const [arriving, setArriving] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setArriving(false), ENTRANCE_MS);
+    return () => clearTimeout(timer);
+  }, []);
   /** Save the new order; every folder on screen slides to its new place (View Transitions). */
   const move = (movedId: string, targetId: string, side: "before" | "after") => {
     if (movedId === targetId) return;
@@ -211,9 +228,10 @@ export function CategoriesPage({
           if (!readDraggedItemIds(e.dataTransfer).length) onCaptureInto(e);
         }}
       />
-      {categories.map((c) => (
+      {categories.map((c, i) => (
         <Folder
           key={c.id}
+          enterDelay={arriving ? staggerMs(i + 1) : undefined}
           name={c.name}
           meta={c.rules?.conditions.length ? "Auto-files new saves" : undefined}
           count={counts.categories[c.id] ?? 0}

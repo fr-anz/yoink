@@ -35,7 +35,7 @@ import {
 import { button } from "../../components/ui/styles";
 import { LibraryCanvas } from "../../components/views/VirtualViews";
 import { useCapture } from "../../hooks/useCapture";
-import { usePresence } from "../../hooks/usePresence";
+import { EXIT_MS, usePresence } from "../../hooks/usePresence";
 import { useSearch } from "../../hooks/useSearch";
 import { useSettings } from "../../hooks/useSettings";
 import { db, emptyTrash, listCategories } from "../../lib/db";
@@ -238,8 +238,18 @@ export function App() {
     });
   };
 
+  // The viewer stays mounted for its exit after a pointer close that has no card to return to.
+  const [leavingId, setLeavingId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!leavingId) return;
+    const timer = setTimeout(() => setLeavingId(null), EXIT_MS);
+    return () => clearTimeout(timer);
+  }, [leavingId]);
+  const viewerId = openId ?? leavingId;
+
   /** Images grow from their card into the viewer; other types open in place. */
   const openItem = useCallback((item: SavedItem) => {
+    setLeavingId(null);
     const from = item.type === "image" ? cardHero(item.id) : null;
     if (!from) return setOpenId(item.id);
     morph(() => setOpenId(item.id), {
@@ -251,13 +261,21 @@ export function App() {
     });
   }, []);
 
-  /** The viewer shrinks back into the card it came from, when that card is on screen. */
+  /**
+   * The viewer shrinks back into the card it came from, when that card is on screen.
+   * Otherwise it fades out (quick and plain); `instant` (Escape, the item left the
+   * view) closes at once.
+   */
   const closeItem = useCallback(
     ({ instant = false }: { instant?: boolean } = {}) => {
       const id = openId;
       const from = viewerHero();
       const to = id ? cardHero(id) : null;
-      if (instant || !from || !to || !inViewport(to, scrollRef.current)) return setOpenId(null);
+      if (instant || !id) return setOpenId(null);
+      if (!from || !to || !inViewport(to, scrollRef.current)) {
+        setLeavingId(id);
+        return setOpenId(null);
+      }
       morph(() => setOpenId(null), {
         before: () => nameElement(from, "hero"),
         after: () => nameElement(cardHero(id!), "hero"),
@@ -486,9 +504,10 @@ export function App() {
         )}
       </main>
 
-      {openId && items && (
+      {viewerId && items && (
         <ItemDetailModal
-          itemId={openId}
+          itemId={viewerId}
+          leaving={!openId}
           siblings={items}
           categories={categories}
           onNavigate={(item) => setOpenId(item.id)}

@@ -60,6 +60,8 @@ interface Props {
   /** `instant` skips the shrink-back animation (the item is leaving the view). */
   onClose: (options?: { instant?: boolean }) => void;
   notify: (notice: Notice) => void;
+  /** Set while it stays mounted to fade out after a close. */
+  leaving?: boolean;
 }
 
 interface Zoom {
@@ -383,7 +385,7 @@ const row = (label: string, value: string | number | false | undefined | null) =
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-[11px] font-medium text-ink-3">{title}</h3>
+      <h3 className="text-2xs font-medium text-ink-3">{title}</h3>
       {children}
     </section>
   );
@@ -447,7 +449,7 @@ function DetailPanel({
 
   return (
     <aside
-      className={`m-2 ml-0 flex w-full max-w-[360px] shrink-0 ${rise ? "animate-rise" : ""} flex-col overflow-hidden rounded-[22px] bg-raised text-ink shadow-float`}
+      className={`m-2 ml-0 flex w-full max-w-[360px] shrink-0 ${rise ? "animate-rise" : ""} transition-[translate] duration-150 ease-out-soft group-data-leaving/viewer:translate-y-1.5 flex-col overflow-hidden rounded-[22px] bg-raised text-ink shadow-float`}
     >
       <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-2">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -562,7 +564,7 @@ function DetailPanel({
                     style={on ? { backgroundColor: c.color || "#525252" } : undefined}
                   >
                     {on ? (
-                      <span className="flex size-5 items-center justify-center rounded-full bg-white/20 text-[11px]">
+                      <span className="flex size-5 items-center justify-center rounded-full bg-white/20 text-2xs">
                         {c.icon || "📁"}
                       </span>
                     ) : (
@@ -667,6 +669,7 @@ export function ItemDetailModal({
   onNavigate,
   onClose,
   notify,
+  leaving = false,
 }: Props) {
   // `null` = gone, `undefined` = still loading.
   const item = useLiveQuery(async () => (await db.items.get(itemId)) ?? null, [itemId]);
@@ -690,6 +693,7 @@ export function ItemDetailModal({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (leaving) return;
       // A keyboard close snaps; the shrink-back into the card is for pointer closes.
       if (e.key === "Escape") return onClose({ instant: true });
       const typing = e.target instanceof Element && e.target.closest("input, textarea, select");
@@ -699,7 +703,7 @@ export function ItemDetailModal({
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, navigate, prev, next]);
+  }, [onClose, navigate, prev, next, leaving]);
 
   useEffect(() => closeRef.current?.focus(), []);
 
@@ -726,7 +730,8 @@ export function ItemDetailModal({
       role="dialog"
       aria-modal="true"
       aria-label={item.title}
-      className="fixed inset-0 z-50 flex animate-fade bg-neutral-950/80 backdrop-blur-md solid:bg-neutral-950"
+      data-leaving={leaving || undefined}
+      className={`group/viewer fixed inset-0 z-50 flex animate-fade bg-neutral-950/80 backdrop-blur-md transition-opacity duration-150 ease-out-soft solid:bg-neutral-950 data-leaving:pointer-events-none data-leaving:opacity-0`}
     >
       <div
         className="relative flex min-w-0 flex-1 items-center justify-center px-16 py-6"
@@ -739,7 +744,7 @@ export function ItemDetailModal({
         <Media key={item.id} item={item} rise={rise} />
         {nav(next, "Next item", <ChevronRight size={20} />, "right-4")}
         {siblings.length > 1 && index >= 0 && (
-          <span className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/70 tabular-nums backdrop-blur-md solid:bg-neutral-800 solid:text-white">
+          <span className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-2.5 py-1 text-2xs font-medium text-white/70 tabular-nums backdrop-blur-md solid:bg-neutral-800 solid:text-white">
             {index + 1} / {siblings.length}
           </span>
         )}
