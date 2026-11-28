@@ -19,6 +19,8 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent,
+  type PointerEvent,
   type ReactNode,
 } from "react";
 
@@ -46,6 +48,7 @@ import {
   updateItem,
 } from "../lib/db";
 import { TYPE_LABELS, type Notice } from "../lib/labels";
+import { clamp, panBounds, resist, zoomScale, type Box } from "../lib/zoom";
 import { ITEM_TYPES, type ItemType, type SavedItem, type UserCategory } from "../types/vault";
 
 interface Props {
@@ -59,10 +62,40 @@ interface Props {
   notify: (notice: Notice) => void;
 }
 
+interface Zoom {
+  scale: number;
+  /** Where it was clicked, in the image's own (unscaled) coordinates. */
+  origin: { x: number; y: number };
+  /** The image and viewport boxes when zoom began (layout does not move while zoomed). */
+  image: Box;
+  view: Box;
+  x: number;
+  y: number;
+}
+
+const ZOOM_TRANSITION = "transform 240ms var(--ease-out-soft)";
+const PAN_THRESHOLD_PX = 4;
+
+const toBox = ({ left, top, width, height }: DOMRect): Box => ({ left, top, width, height });
+const boundsOf = (z: Zoom) => panBounds(z.image, z.origin, z.scale, z.view);
+
+/** Write the zoom straight to the element: panning never goes through React state. */
+function applyZoom(el: HTMLElement, z: Zoom, x: number, y: number, animate: boolean) {
+  z.x = x;
+  z.y = y;
+  el.style.transition = animate ? ZOOM_TRANSITION : "none";
+  el.style.transformOrigin = `${z.origin.x}px ${z.origin.y}px`;
+  el.style.transform = `translate(${x}px, ${y}px) scale(${z.scale})`;
+}
+
 /**
  * The full-resolution original, loaded on demand (thumbnails are used everywhere
  * else). The thumbnail shows first so the viewer never opens empty, and the box
  * is sized from the stored dimensions so the swap to full resolution does not jump.
+ *
+ * Click zooms to full resolution from the point clicked, and click again fits it back.
+ * While zoomed, dragging pans the image 1:1 with rubber-band resistance past its edges,
+ * and it settles back inside on release; the wheel or trackpad pans too.
  */
 function FullImage({
   hash,
@@ -81,33 +114,143 @@ function FullImage({
   const thumb = useBlobUrl(full ? undefined : placeholder);
   const src = full ?? thumb;
   const [zoomed, setZoomed] = useState(false);
+  const viewport = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLSpanElement>(null);
+  const zoom = useRef<Zoom | null>(null);
+  const drag = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    from: { x: number; y: number };
+    moved: boolean;
+  } | null>(null);
+  const swallowClick = useRef(false);
+
+  // The wheel or trackpad pans while zoomed. A non-passive listener (React's is passive),
+  // attached through a ref callback so it follows the element's lifetime.
+  const attachViewport = useCallback((view: HTMLDivElement | null) => {
+    viewport.current = view;
+    if (!view) return;
+    const onWheel = (e: WheelEvent) => {
+      const z = zoom.current;
+      const el = stage.current;
+      if (!z || !el) return;
+      e.preventDefault();
+      const b = boundsOf(z);
+      applyZoom(el, z, clamp(z.x - e.deltaX, b.x), clamp(z.y - e.deltaY, b.y), false);
+    };
+    view.addEventListener("wheel", onWheel, { passive: false });
+    return () => view.removeEventListener("wheel", onWheel);
+  }, []);
+
   if (!src) return null;
   const fit: CSSProperties | undefined =
-    size?.width && size.height && !zoomed
+    size?.width && size.height
       ? {
           width: `min(100%, calc((100vh - 5rem) * ${size.width / size.height}), ${size.width}px)`,
           aspectRatio: `${size.width} / ${size.height}`,
         }
       : undefined;
+
+  const toggle = (e: MouseEvent) => {
+    if (swallowClick.current) {
+      swallowClick.current = false;
+      return;
+    }
+    const el = stage.current;
+    const view = viewport.current;
+    if (!el || !view) return;
+    // Enter/Space (detail 0) toggles instantly: keyboard actions do not animate.
+    const animate = e.detail !== 0;
+    if (zoom.current) {
+      zoom.current = null;
+      el.style.transition = animate ? ZOOM_TRANSITION : "none";
+      el.style.transform = "";
+      setZoomed(false);
+      return;
+    }
+    const image = toBox(el.getBoundingClientRect());
+    const origin = animate
+      ? { x: e.clientX - image.left, y: e.clientY - image.top }
+      : { x: image.width / 2, y: image.height / 2 };
+    const natural = el.querySelector("img")?.naturalWidth ?? 0;
+    const z: Zoom = {
+      scale: zoomScale(natural, image.width),
+      origin,
+      image,
+      view: toBox(view.getBoundingClientRect()),
+      x: 0,
+      y: 0,
+    };
+    zoom.current = z;
+    const b = boundsOf(z);
+    applyZoom(el, z, clamp(0, b.x), clamp(0, b.y), animate);
+    setZoomed(true);
+  };
+
+  const endDrag = (e: PointerEvent, released: boolean) => {
+    const d = drag.current;
+    const z = zoom.current;
+    const el = stage.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    if (!d.moved || !z || !el) return;
+    // The click that follows a pan must not zoom out (a cancel has no click).
+    swallowClick.current = released;
+    const b = boundsOf(z);
+    applyZoom(el, z, clamp(z.x, b.x), clamp(z.y, b.y), true);
+  };
+
   return (
-    <div className={`relative h-full w-full ${zoomed ? "overflow-auto" : "overflow-hidden"}`}>
+    <div ref={attachViewport} className="relative h-full w-full overflow-hidden">
       <button
         type="button"
-        onClick={() => setZoomed((z) => !z)}
+        onClick={toggle}
+        onPointerDown={(e) => {
+          const z = zoom.current;
+          if (!z || e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = {
+            id: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            from: { x: z.x, y: z.y },
+            moved: false,
+          };
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          const z = zoom.current;
+          const el = stage.current;
+          if (!d || d.id !== e.pointerId || !z || !el) return;
+          const dx = e.clientX - d.x;
+          const dy = e.clientY - d.y;
+          if (!d.moved && Math.hypot(dx, dy) < PAN_THRESHOLD_PX) return;
+          d.moved = true;
+          const b = boundsOf(z);
+          applyZoom(
+            el,
+            z,
+            resist(d.from.x + dx, b.x, z.view.width),
+            resist(d.from.y + dy, b.y, z.view.height),
+            false,
+          );
+        }}
+        onPointerUp={(e) => endDrag(e, true)}
+        onPointerCancel={(e) => endDrag(e, false)}
         aria-label={zoomed ? "Fit to screen" : "Zoom to full size"}
-        className={`flex min-h-full min-w-full items-center justify-center outline-none ${zoomed ? "cursor-zoom-out" : "cursor-zoom-in"}`}
+        className={`flex min-h-full min-w-full items-center justify-center outline-none ${zoomed ? "cursor-grab touch-none active:cursor-grabbing" : "cursor-zoom-in"}`}
       >
-        <span className="relative inline-flex max-h-full max-w-full" style={fit}>
+        <span ref={stage} className="relative inline-flex max-h-full max-w-full" style={fit}>
           <img
             src={src}
             alt={alt}
+            draggable={false}
             data-hero={hero && !zoomed ? "" : undefined}
             className={
-              zoomed
-                ? "max-w-none"
-                : fit
-                  ? "h-auto w-full rounded-2xl object-cover shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]"
-                  : "max-h-[calc(100vh-5rem)] max-w-full rounded-2xl object-contain shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]"
+              fit
+                ? "h-auto w-full rounded-2xl object-cover shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]"
+                : "max-h-[calc(100vh-5rem)] max-w-full rounded-2xl object-contain shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]"
             }
           />
           {!zoomed && (
