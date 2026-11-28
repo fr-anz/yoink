@@ -731,7 +731,7 @@ export function ItemDetailModal({
       aria-modal="true"
       aria-label={item.title}
       data-leaving={leaving || undefined}
-      className={`group/viewer fixed inset-0 z-50 flex animate-fade bg-neutral-950/80 backdrop-blur-md transition-opacity duration-150 ease-out-soft solid:bg-neutral-950 data-leaving:pointer-events-none data-leaving:opacity-0`}
+      className={`group/viewer fixed inset-0 z-50 flex animate-fade bg-neutral-950/85 transition-opacity duration-150 ease-out-soft solid:bg-neutral-950 data-leaving:pointer-events-none data-leaving:opacity-0`}
     >
       <div
         className="relative flex min-w-0 flex-1 items-center justify-center px-16 py-6"

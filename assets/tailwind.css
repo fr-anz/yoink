@@ -35,6 +35,8 @@
     inset 0 1px 0 rgb(255 255 255 / 0.6), 0 0 0 1px rgb(0 0 0 / 0.06), 0 2px 6px rgb(0 0 0 / 0.04),
     0 24px 56px -16px rgb(0 0 0 / 0.24);
   --sh-inset: inset 0 1px 2px rgb(0 0 0 / 0.06);
+  /* The card hover lift (a composited filter, not a box-shadow; see CardShell). */
+  --ds-lift: 0 10px 14px rgb(0 0 0 / 0.12);
 }
 
 .dark {
@@ -59,6 +61,7 @@
     inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.09),
     0 24px 56px -16px rgb(0 0 0 / 0.75);
   --sh-inset: inset 0 1px 2px rgb(0 0 0 / 0.4);
+  --ds-lift: 0 12px 18px rgb(0 0 0 / 0.55);
 }
 
 /* Higher contrast: hairlines and rings you can see, darker secondary text. Depth still
@@ -101,6 +104,7 @@
   --shadow-lift: var(--sh-lift);
   --shadow-float: var(--sh-float);
   --shadow-inset: var(--sh-inset);
+  --drop-shadow-lift: var(--ds-lift);
 }
 
 /* Small type: sizes below the default scale for counts, hints and badges. Small text

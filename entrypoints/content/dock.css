@@ -89,8 +89,10 @@
   color: var(--dock-fg);
   background: var(--dock-bg);
   box-shadow: var(--dock-shadow);
-  backdrop-filter: blur(20px) saturate(1.6);
-  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  /* 12px, not 20: the dock slides in while the page handles the start of a drag, and a
+     moving backdrop filter is re-sampled every frame. */
+  backdrop-filter: blur(12px) saturate(1.6);
+  -webkit-backdrop-filter: blur(12px) saturate(1.6);
 }
 
 /* Size tokens (Settings → Dock size). Medium is the default; Large is the original dock. */

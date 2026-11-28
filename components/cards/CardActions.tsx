@@ -463,12 +463,15 @@ export function CardShell({
           else ctx.onOpen(item);
         }
       }}
-      className={`group relative cursor-pointer transition-[transform,box-shadow,background-color] duration-200 ease-out-soft ${
+      className={`group relative cursor-pointer transition-[transform,filter,background-color] duration-200 ease-out-soft ${
         // Lift on hover and stay lifted while one of its menus is open (the pointer is in
-        // the floating menu then); settle quickly while the card itself is pressed.
+        // the floating menu then); settle quickly while the card itself is pressed. The lift
+        // shadow is a drop-shadow filter, which Chrome composites: an animated box-shadow
+        // repainted the card every frame, and hover fires on every card scrolled under the
+        // pointer. Filters are not clipped by the card's own overflow.
         row
           ? ""
-          : "hover:-translate-y-0.5 hover:shadow-lift data-menu:-translate-y-0.5 data-menu:shadow-lift data-pressed:translate-y-0 data-pressed:duration-100"
+          : "hover:-translate-y-0.5 hover:drop-shadow-lift data-menu:-translate-y-0.5 data-menu:drop-shadow-lift data-pressed:translate-y-0 data-pressed:duration-100"
       } ${
         selected
           ? `ring-2 ring-ink ring-offset-2 ring-offset-sheet ${row ? "bg-raised" : "scale-[0.97] hover:translate-y-0"}`
