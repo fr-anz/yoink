@@ -145,9 +145,11 @@ function ProgressBar({ progress }: { progress: BackupProgress | null }) {
   return (
     <div className="flex items-center gap-3 px-4 py-3 text-xs text-ink-3" role="status">
       <div className="h-1.5 w-48 overflow-hidden rounded-full bg-tray shadow-inset">
+        {/* Scaled, not resized: width would re-run layout on every tick. Progress is
+            constant motion, so it moves linearly. */}
         <div
-          className="h-full rounded-full bg-ink transition-[width] duration-300"
-          style={{ width: `${pct}%` }}
+          className="h-full origin-left rounded-full bg-ink transition-transform duration-200 ease-linear"
+          style={{ transform: `scaleX(${pct / 100})` }}
         />
       </div>
       {progress.phase === "saving" ? "Saving…" : `Media ${progress.done} / ${progress.total}`}
