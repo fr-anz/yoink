@@ -163,13 +163,15 @@
     opacity 120ms var(--dock-out);
 }
 
+/* Arriving settles without overshoot: the dock appears because a drag started, it is
+   not thrown. The spring is kept for the slot reaching toward the pointer. */
 .dock[data-open="true"] {
   opacity: 1;
   pointer-events: auto;
   transform: none;
   transition:
-    transform 300ms var(--dock-spring),
-    opacity 160ms ease-out;
+    transform 240ms var(--dock-out),
+    opacity 160ms var(--dock-out);
 }
 
 /* Centred on its edge with inset + auto margins, not 50% + translate: an offset of 50%

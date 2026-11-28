@@ -76,7 +76,7 @@ export function useIndicator<T extends HTMLElement>() {
         transform: `translate(${box.x}px, ${box.y}px)`,
         transition:
           ready && box.slide
-            ? "transform 320ms var(--ease-spring), width 320ms var(--ease-spring), height 320ms var(--ease-spring)"
+            ? "transform 240ms var(--ease-out-soft), width 240ms var(--ease-out-soft), height 240ms var(--ease-out-soft)"
             : "none",
       }
     : { opacity: 0 };

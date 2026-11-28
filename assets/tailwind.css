@@ -75,8 +75,9 @@
   --shadow-inset: var(--sh-inset);
 }
 
-/* Motion: springs for things that follow the pointer, soft ease-out for things that arrive.
-   Menus and dialogs never overshoot: they arrive and settle. */
+/* Motion: springs for things that follow the pointer (drop targets reacting under a drag),
+   soft ease-out for things that arrive or respond to a click. Nothing a click moves
+   overshoots: no force was applied, so there is nothing to bounce off. */
 @theme {
   --ease-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
@@ -172,7 +173,7 @@
     background: var(--knob);
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
     transition:
-      translate 240ms var(--ease-spring),
+      translate 200ms var(--ease-out-soft),
       background 160ms ease-out;
   }
   .switch:checked {
