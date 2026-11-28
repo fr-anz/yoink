@@ -5,7 +5,7 @@ import { diffIds, layoutMasonry, visibleRange } from "../../lib/masonry";
 import type { SavedItem } from "../../types/vault";
 import type { CardContext } from "../cards/CardActions";
 import { ItemCard } from "../cards/ItemCard";
-import { imageRatio } from "../cards/ImageCard";
+import { imageRatio } from "../../lib/display";
 import { ItemRow } from "../cards/ItemRow";
 
 const GAP = 14;
@@ -36,7 +36,7 @@ const columnsFor = (width: number, min: number) =>
 function estimateHeight(item: SavedItem, colWidth: number): number {
   switch (item.type) {
     case "image":
-      return Math.round(colWidth * imageRatio(item));
+      return Math.round(colWidth * imageRatio(item.imageMeta));
     case "post":
       return 160 + (item.postMeta?.attachmentHashes.length ? colWidth : 0);
     case "quote":

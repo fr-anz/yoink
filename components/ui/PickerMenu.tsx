@@ -127,8 +127,14 @@ export function PickerMenu<K extends string>({
                 >
                   {o.icon}
                 </span>
-                <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                {!!o.count && <span className="text-xs text-ink-3 tabular-nums">{o.count}</span>}
+                <span dir="auto" className="min-w-0 flex-1 truncate">
+                  {o.label}
+                </span>
+                {!!o.count && (
+                  <span className="text-xs text-ink-3 tabular-nums">
+                    {o.count.toLocaleString()}
+                  </span>
+                )}
                 <span className="flex w-3.5 shrink-0 justify-center text-ink">
                   {on && <Check size={14} strokeWidth={2.5} aria-hidden className="animate-pop" />}
                 </span>

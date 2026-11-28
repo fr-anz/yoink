@@ -55,9 +55,10 @@ The rule: **every element has a purpose.** Before you add a border, colour, shad
   - Menus use `animate-menu` (170 ms) and dialogs `animate-dialog` (240 ms). Both are ease-out with no overshoot, and grow from their trigger: set `transform-origin`, plus `--menu-from: 4px` when opening upward. Keep `animate-pop` for small badges and checkmarks.
   - Masonry slides neighbours into place after a small edit (`diffIds` in `lib/masonry.ts`: up to 6 cards added or removed), and new cards rise in. Re-filters and re-sorts redraw instead.
   - Card interaction state is plain `data-*` flags set by React (`data-menu`, `data-pressed`, `data-kbd`), not `:has()` selectors, which re-run on every card as cards mount. Pressing a button inside a card must never press the card.
-  - Things arriving use `ease-out-soft`. Things following the pointer use `ease-spring`. Exits are quick and plain.
+  - Things arriving use `ease-out-soft`. Things following the pointer (hover, a drop target under a drag) use `ease-spring`. Nothing a click or key moves overshoots (switches, the selection thumb). Exits are quick and plain, and never `ease-in`.
   - Keep durations at 150–420 ms, and respect `prefers-reduced-motion`.
   - Only name on-screen elements for a view transition (`nameVisibleItems`). Off-screen ones would fly over the chrome.
+- **Translucency has a solid twin.** Every translucent surface (`bg-raised/90`, glass buttons over media, scrims) also sets a solid background with the `solid:` variant (`prefers-reduced-transparency`). Blur is dropped globally there, and `prefers-contrast: more` swaps the tokens for visible edges (`assets/tailwind.css`, `dock.css`).
 - **Feedback never covers controls.** Status toasts move to the top edge while a dialog is open.
 - **Recipes, not overrides.** Use `button()`, `field()`, `selectField()`, `popover` and `menuItem` from `components/ui/styles.ts`, and pick the variant you need through their options. Don't append a utility that sets the same property as the recipe (for example `${field()} h-auto`): two Tailwind classes for one property resolve by stylesheet order, not by their order in the string.
 - **Dock CSS** (`dock.css`) mirrors these tokens as `--dock-*` variables in plain CSS.

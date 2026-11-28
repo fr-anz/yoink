@@ -1,8 +1,9 @@
 import { Plus } from "../../components/icons";
-import { useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 
 import { readDraggedItemIds } from "../../components/cards/CardActions";
 import { FolderTile } from "../../components/FolderTile";
+import { morph, nameElement } from "../../components/ui/motion";
 import { syncDockCategories } from "../../lib/categories";
 import { db, moveItemsToCategory, reorderCategories } from "../../lib/db";
 import type { Notice } from "../../lib/labels";
@@ -12,6 +13,41 @@ import type { SavedItem, UserCategory } from "../../types/vault";
 const MAX_PAPERS = 3;
 /** A folder being dragged to a new place (the order is the dock's slot order too). */
 const CATEGORY_DRAG_TYPE = "application/x-yoink-category";
+
+/**
+ * Entrance delay for the folder at `index` when the page opens: one stagger for the
+ * grid, quick at first and easing off, done by 320ms so it never feels like waiting.
+ */
+const staggerMs = (index: number) => Math.min(320, Math.round(45 * index ** 0.8));
+/** After this the page has arrived: folders added later rise in on their own, at once. */
+const ENTRANCE_MS = 700;
+
+/** View-transition name for a folder (ids may start with a digit). */
+const folderName = (id: string) => `folder-${id.replace(/[^\w-]/g, "_")}`;
+
+/** Name the folders on screen, so a reorder slides each one to its new place. */
+function nameVisibleFolders(grid: HTMLElement | null) {
+  for (const el of grid?.querySelectorAll<HTMLElement>("[data-folder-id]") ?? []) {
+    const r = el.getBoundingClientRect();
+    if (r.bottom > 0 && r.top < innerHeight) nameElement(el, folderName(el.dataset.folderId ?? ""));
+  }
+}
+
+/** Resolve once the grid shows folders in `ids` order, or after `timeout` ms. */
+function whenOrdered(grid: HTMLElement | null, ids: readonly string[], timeout = 400) {
+  const deadline = performance.now() + timeout;
+  const want = ids.join();
+  return new Promise<void>((resolve) => {
+    const tick = () => {
+      const now = [...(grid?.querySelectorAll<HTMLElement>("[data-folder-id]") ?? [])]
+        .map((el) => el.dataset.folderId)
+        .join();
+      if (now === want || performance.now() > deadline) return resolve();
+      setTimeout(tick, 16);
+    };
+    tick();
+  });
+}
 
 /** Newest preview hashes per category id (plus `inbox` for unfiled items). */
 export function folderPreviews(items: readonly SavedItem[]): Map<string, string[]> {
@@ -60,6 +96,7 @@ function Folder({
   onDrop,
   reorderId,
   onReorder,
+  enterDelay,
   ...tile
 }: {
   name: string;
@@ -69,6 +106,8 @@ function Folder({
   /** Set on user categories: the folder can be dragged, and others dropped beside it. */
   reorderId?: string;
   onReorder?: (movedId: string, side: "before" | "after") => void;
+  /** Entrance delay (ms) while the page is arriving. */
+  enterDelay?: number;
 } & Parameters<typeof FolderTile>[0]) {
   // "into": content is dropped into the folder; "before"/"after": a folder lands beside it.
   const [over, setOver] = useState<"into" | "before" | "after" | null>(null);
@@ -77,6 +116,8 @@ function Folder({
     <button
       type="button"
       onClick={onOpen}
+      data-folder-id={reorderId}
+      style={enterDelay ? { animationDelay: `${enterDelay}ms` } : undefined}
       draggable={Boolean(reorderId)}
       onDragStart={(e) => {
         if (!reorderId) return;
@@ -117,7 +158,9 @@ function Folder({
       )}
       <FolderTile {...tile} over={over === "into"} />
       <span className="flex max-w-full flex-col gap-0.5">
-        <span className="truncate text-sm font-semibold">{name}</span>
+        <span dir="auto" className="truncate text-sm font-semibold">
+          {name}
+        </span>
         {meta && <span className="truncate text-xs text-ink-3">{meta}</span>}
       </span>
     </button>
@@ -147,15 +190,33 @@ export function CategoriesPage({
   notify: (notice: Notice) => void;
 }) {
   const inbox = counts.smart.inbox;
-  const move = async (movedId: string, targetId: string, side: "before" | "after") => {
+  const grid = useRef<HTMLDivElement>(null);
+  const [arriving, setArriving] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setArriving(false), ENTRANCE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  /** Save the new order; every folder on screen slides to its new place (View Transitions). */
+  const move = (movedId: string, targetId: string, side: "before" | "after") => {
     if (movedId === targetId) return;
     const ids = categories.map((c) => c.id).filter((id) => id !== movedId);
     ids.splice(ids.indexOf(targetId) + (side === "after" ? 1 : 0), 0, movedId);
-    await reorderCategories(db, ids);
-    await syncDockCategories(db);
+    const saved = reorderCategories(db, ids).then(() => syncDockCategories(db));
+    morph(() => {}, {
+      before: () => nameVisibleFolders(grid.current),
+      after: async () => {
+        await saved;
+        await whenOrdered(grid.current, ids);
+        nameVisibleFolders(grid.current);
+      },
+    });
+    return saved;
   };
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(184px,1fr))] gap-x-4 gap-y-6 px-5 pt-2 pb-10">
+    <div
+      ref={grid}
+      className="grid grid-cols-[repeat(auto-fill,minmax(184px,1fr))] gap-x-4 gap-y-6 px-5 pt-2 pb-10"
+    >
       <Folder
         name="Inbox"
         meta={inbox ? "Not filed yet" : "Everything is filed"}
@@ -169,9 +230,10 @@ export function CategoriesPage({
           if (!readDraggedItemIds(e.dataTransfer).length) onCaptureInto(e);
         }}
       />
-      {categories.map((c) => (
+      {categories.map((c, i) => (
         <Folder
           key={c.id}
+          enterDelay={arriving ? staggerMs(i + 1) : undefined}
           name={c.name}
           meta={c.rules?.conditions.length ? "Auto-files new saves" : undefined}
           count={counts.categories[c.id] ?? 0}

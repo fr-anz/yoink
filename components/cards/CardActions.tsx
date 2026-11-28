@@ -15,7 +15,9 @@ import { createPortal } from "react-dom";
 import { db, moveToTrash, setCategoryOnItems, updateItem } from "../../lib/db";
 import type { Notice } from "../../lib/labels";
 import type { SavedItem, UserCategory } from "../../types/vault";
+import { displayTitle } from "../../lib/display";
 import { copyImage } from "../actions";
+import { setStackDragImage } from "../dragImage";
 import { openInNewTab, openUrlFor } from "../itemMeta";
 import { field, menuItem, popover, tint } from "../ui/styles";
 
@@ -320,7 +322,7 @@ function RenameField({ item, row, onDone }: { item: SavedItem; row: boolean; onD
         }
       }}
       onBlur={save}
-      className={`absolute z-30 animate-menu ${field("sm", "raised")} ${
+      className={`absolute z-30 ${field("sm", "raised")} ${
         row ? "top-1/2 right-2 left-[60px] -translate-y-1/2" : "inset-x-2 top-2"
       }`}
     />
@@ -339,7 +341,7 @@ export function CategoryGlyph({
     <span
       aria-hidden
       className={`inline-flex shrink-0 items-center justify-center leading-none ${
-        size === "md" ? "size-7 rounded-lg text-sm" : "size-5 rounded-md text-[11px]"
+        size === "md" ? "size-7 rounded-lg text-sm" : "size-5 rounded-md text-2xs"
       }`}
       style={{ backgroundColor: tint(category.color) }}
     >
@@ -365,7 +367,7 @@ export function CardActions({
   onMenuChange: (open: boolean) => void;
 }) {
   return (
-    <div className="flex items-center rounded-xl bg-raised/90 p-0.5 shadow-float backdrop-blur-md">
+    <div className="flex items-center rounded-xl bg-raised/90 p-0.5 shadow-float backdrop-blur-md solid:bg-raised">
       <CategoryMenu
         item={item}
         categories={ctx.categories}
@@ -417,7 +419,7 @@ export function CardShell({
   return (
     <article
       tabIndex={0}
-      aria-label={item.title}
+      aria-label={displayTitle(item)}
       aria-selected={selection ? selected : undefined}
       data-item-id={item.id}
       data-menu={menuOpen || undefined}
@@ -444,6 +446,7 @@ export function CardShell({
         const ids = selection?.dragIds(item) ?? [item.id];
         e.dataTransfer.setData(ITEM_DRAG_TYPE, ids.join("\n"));
         e.dataTransfer.effectAllowed = "copyMove";
+        setStackDragImage(e.nativeEvent, ids, e.currentTarget);
       }}
       onClick={(e) => {
         if (selection && (selection.active || e.shiftKey || e.metaKey || e.ctrlKey)) {
@@ -461,12 +464,15 @@ export function CardShell({
           else ctx.onOpen(item);
         }
       }}
-      className={`group relative cursor-pointer transition-[transform,box-shadow,background-color] duration-200 ease-out-soft ${
+      className={`group relative cursor-pointer transition-[transform,filter,background-color] duration-200 ease-out-soft ${
         // Lift on hover and stay lifted while one of its menus is open (the pointer is in
-        // the floating menu then); settle quickly while the card itself is pressed.
+        // the floating menu then); settle quickly while the card itself is pressed. The lift
+        // shadow is a drop-shadow filter, which Chrome composites: an animated box-shadow
+        // repainted the card every frame, and hover fires on every card scrolled under the
+        // pointer. Filters are not clipped by the card's own overflow.
         row
           ? ""
-          : "hover:-translate-y-0.5 hover:shadow-lift data-menu:-translate-y-0.5 data-menu:shadow-lift data-pressed:translate-y-0 data-pressed:duration-100"
+          : "hover:-translate-y-0.5 hover:drop-shadow-lift data-menu:-translate-y-0.5 data-menu:drop-shadow-lift data-pressed:translate-y-0 data-pressed:duration-100"
       } ${
         selected
           ? `ring-2 ring-ink ring-offset-2 ring-offset-sheet ${row ? "bg-raised" : "scale-[0.97] hover:translate-y-0"}`
@@ -496,7 +502,7 @@ export function CardShell({
         // must never take the click meant for "Unpin" underneath it.
         <span
           aria-label="Pinned"
-          className={`pointer-events-none absolute z-10 flex items-center justify-center rounded-full bg-raised/90 text-ink shadow-raised backdrop-blur-md transition-opacity ${
+          className={`pointer-events-none absolute z-10 flex items-center justify-center rounded-full bg-raised/90 text-ink shadow-raised backdrop-blur-md solid:bg-raised transition-opacity ${
             row ? "bottom-1 left-1 size-5" : "top-2 right-2 size-6"
           } ${row ? "" : "group-hover:opacity-0 group-focus-visible:opacity-0 group-data-kbd:opacity-0 group-data-menu:opacity-0"} ${showCheckbox ? "opacity-0" : ""}`}
         >
@@ -508,7 +514,7 @@ export function CardShell({
           type="button"
           role="checkbox"
           aria-checked={selected}
-          aria-label={`Select ${item.title}`}
+          aria-label={`Select ${displayTitle(item)}`}
           onClick={(e) => {
             e.stopPropagation();
             selection.onSelect(item, e.shiftKey);
@@ -518,7 +524,7 @@ export function CardShell({
           } ${
             selected
               ? "scale-110 bg-ink text-on-ink shadow-raised"
-              : "bg-raised/90 text-transparent shadow-raised backdrop-blur-md hover:text-ink-3"
+              : "bg-raised/90 text-transparent shadow-raised backdrop-blur-md hover:text-ink-3 solid:bg-raised"
           } ${showCheckbox ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}
         >
           <Check size={12} strokeWidth={3} />

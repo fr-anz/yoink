@@ -63,13 +63,16 @@ export function TopBar({
         <h2 className="flex min-w-0 items-center gap-2.5 text-[17px] font-semibold tracking-tight">
           {title}
         </h2>
-        {count !== undefined && <span className="text-sm text-ink-3 tabular-nums">{count}</span>}
+        {!!count && (
+          <span className="text-sm text-ink-3 tabular-nums">{count.toLocaleString()}</span>
+        )}
         {onEditCategory && (
           <button type="button" onClick={onEditCategory} className={button("ghost", "sm")}>
             <Pencil size={12} /> Edit
           </button>
         )}
-        <div className="ml-auto flex items-center gap-2">
+        {/* Wraps instead of pushing Sort past the edge in a narrow window (or at 200% zoom). */}
+        <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2">
           {onEmptyTrash && count ? (
             <button
               type="button"
@@ -85,7 +88,7 @@ export function TopBar({
               {confirmEmpty ? "Click again to empty" : "Empty Trash"}
             </button>
           ) : null}
-          <SearchInput value={search} onChange={onSearch} className="w-64" />
+          <SearchInput value={search} onChange={onSearch} className="w-64 min-w-0 shrink" />
           <ShowMenu
             toolbar
             types={offered}

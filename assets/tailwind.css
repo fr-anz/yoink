@@ -2,6 +2,9 @@
 
 /* `dark` class on <html>, set from the theme setting (System / Light / Dark) by useSettings. */
 @custom-variant dark (&:where(.dark, .dark *));
+/* Reduced transparency: pair every translucent surface (`bg-raised/90`, glass buttons)
+   with a solid one, e.g. `solid:bg-raised`. Blur is dropped globally (see the bottom). */
+@custom-variant solid (@media (prefers-reduced-transparency: reduce));
 
 /*
  * Design tokens. Every value has one job (see AGENTS.md → Design system):
@@ -32,6 +35,8 @@
     inset 0 1px 0 rgb(255 255 255 / 0.6), 0 0 0 1px rgb(0 0 0 / 0.06), 0 2px 6px rgb(0 0 0 / 0.04),
     0 24px 56px -16px rgb(0 0 0 / 0.24);
   --sh-inset: inset 0 1px 2px rgb(0 0 0 / 0.06);
+  /* The card hover lift (a composited filter, not a box-shadow; see CardShell). */
+  --ds-lift: 0 10px 14px rgb(0 0 0 / 0.12);
 }
 
 .dark {
@@ -56,6 +61,32 @@
     inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.09),
     0 24px 56px -16px rgb(0 0 0 / 0.75);
   --sh-inset: inset 0 1px 2px rgb(0 0 0 / 0.4);
+  --ds-lift: 0 12px 18px rgb(0 0 0 / 0.55);
+}
+
+/* Higher contrast: hairlines and rings you can see, darker secondary text. Depth still
+   comes from tone, but every raised surface also gets an edge. */
+@media (prefers-contrast: more) {
+  :root {
+    --ink-2: #3f3f46;
+    --ink-3: #6b6b73;
+    --line: rgb(0 0 0 / 0.3);
+    --tray: rgb(0 0 0 / 0.07);
+    --tray-strong: rgb(0 0 0 / 0.14);
+    --sh-raised: 0 0 0 1px rgb(0 0 0 / 0.3), 0 1px 2px rgb(0 0 0 / 0.06);
+    --sh-lift: 0 0 0 1px rgb(0 0 0 / 0.35), 0 14px 30px -10px rgb(0 0 0 / 0.2);
+    --sh-float: 0 0 0 1px rgb(0 0 0 / 0.35), 0 24px 56px -16px rgb(0 0 0 / 0.28);
+  }
+  .dark {
+    --ink-2: #d4d4d8;
+    --ink-3: #a1a1aa;
+    --line: rgb(255 255 255 / 0.3);
+    --tray: rgb(255 255 255 / 0.08);
+    --tray-strong: rgb(255 255 255 / 0.16);
+    --sh-raised: 0 0 0 1px rgb(255 255 255 / 0.3);
+    --sh-lift: 0 0 0 1px rgb(255 255 255 / 0.35), 0 14px 30px -10px rgb(0 0 0 / 0.7);
+    --sh-float: 0 0 0 1px rgb(255 255 255 / 0.35), 0 24px 56px -16px rgb(0 0 0 / 0.75);
+  }
 }
 
 @theme inline {
@@ -73,10 +104,21 @@
   --shadow-lift: var(--sh-lift);
   --shadow-float: var(--sh-float);
   --shadow-inset: var(--sh-inset);
+  --drop-shadow-lift: var(--ds-lift);
 }
 
-/* Motion: springs for things that follow the pointer, soft ease-out for things that arrive.
-   Menus and dialogs never overshoot: they arrive and settle. */
+/* Small type: sizes below the default scale for counts, hints and badges. Small text
+   reads better with a touch of positive tracking (large headings use tracking-tight). */
+@theme {
+  --text-2xs: 11px;
+  --text-2xs--letter-spacing: 0.01em;
+  --text-3xs: 10px;
+  --text-3xs--letter-spacing: 0.015em;
+}
+
+/* Motion: springs for things that follow the pointer (drop targets reacting under a drag),
+   soft ease-out for things that arrive or respond to a click. Nothing a click moves
+   overshoots: no force was applied, so there is nothing to bounce off. */
 @theme {
   --ease-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
@@ -172,7 +214,7 @@
     background: var(--knob);
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
     transition:
-      translate 240ms var(--ease-spring),
+      translate 200ms var(--ease-out-soft),
       background 160ms ease-out;
   }
   .switch:checked {
@@ -240,11 +282,28 @@
   animation-duration: 420ms;
 }
 
+/* Reduced motion is gentler motion, not none: entrances fade instead of moving, and
+   transitions keep tone (colour, opacity, shadow) while anything that moves or resizes
+   snaps. This also covers inline transitions (selection thumb, Masonry slides). The
+   busy spinner keeps turning: it is status, not decoration. */
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --animate-rise: fade 150ms ease-out backwards;
+    --animate-pop: fade 150ms ease-out backwards;
+    --animate-menu: fade 150ms ease-out backwards;
+    --animate-dialog: fade 150ms ease-out backwards;
+  }
   *,
   *::before,
   *::after {
-    animation-duration: 1ms !important;
-    transition-duration: 1ms !important;
+    transition-property: opacity, color, background-color, border-color, box-shadow !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  *,
+  *::before,
+  *::after {
+    backdrop-filter: none !important;
   }
 }

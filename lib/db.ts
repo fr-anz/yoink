@@ -82,14 +82,27 @@ export async function migrateLegacyVault(
   return true;
 }
 
-export const db = new VaultDB();
+/**
+ * Dev builds only: `?data=worst` (or `empty`, `one`, `huge`) on an extension page opens a
+ * separate seeded vault, so the "Demo data / Worst case" toggle swaps data at the same
+ * boundary real data comes through. Production builds always open the real vault.
+ */
+export function devVaultName(): string | undefined {
+  if (!import.meta.env.DEV || typeof location === "undefined") return undefined;
+  const state = new URLSearchParams(location.search).get("data");
+  return state && /^[a-z]+$/.test(state) ? `${VAULT_DB_NAME}-dev-${state}` : undefined;
+}
+
+const devName = devVaultName();
+export const db = new VaultDB(devName);
 // Runs before any other query on the shared vault. On failure the old database is kept,
-// so the next start tries again.
-db.on("ready", (vip) =>
-  migrateLegacyVault(vip).catch((error: unknown) =>
-    console.warn("Could not move the vault from its old database name", error),
-  ),
-);
+// so the next start tries again. Never into a dev vault: it would move the real one there.
+if (!devName)
+  db.on("ready", (vip) =>
+    migrateLegacyVault(vip).catch((error: unknown) =>
+      console.warn("Could not move the vault from its old database name", error),
+    ),
+  );
 
 /**
  * Store a blob keyed by its SHA-256, or bump `refCount` if the same bytes are

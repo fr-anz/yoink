@@ -44,9 +44,13 @@ export function LibraryNav({
           <LayoutGrid size={14} aria-hidden />
         </span>
       )}
-      <span className="min-w-0 flex-1 truncate text-left">{here?.name ?? "All"}</span>
+      <span dir="auto" className="min-w-0 flex-1 truncate text-left">
+        {here?.name ?? "All"}
+      </span>
       {total > 0 && (
-        <span className="text-[11px] font-normal text-ink-3 tabular-nums">{total}</span>
+        <span className="text-2xs font-normal text-ink-3 tabular-nums">
+          {total.toLocaleString()}
+        </span>
       )}
     </>
   );

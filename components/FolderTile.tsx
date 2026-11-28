@@ -103,7 +103,7 @@ export function FolderTile({
           )}
         </div>
         <span
-          className={`font-medium tabular-nums opacity-90 ${size === "sm" ? "text-[10px]" : "text-xs"}`}
+          className={`font-medium tabular-nums opacity-90 ${size === "sm" ? "text-3xs" : "text-xs"}`}
         >
           {count.toLocaleString()} {count === 1 ? "item" : "items"}
         </span>

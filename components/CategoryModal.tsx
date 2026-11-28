@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { FolderTile } from "./FolderTile";
 import { button, field, selectField } from "./ui/styles";
-import { canPin, syncDockCategories } from "../lib/categories";
+import { canPin, MAX_CATEGORY_NAME, syncDockCategories } from "../lib/categories";
 import {
   addCategory,
   applyRulesToExisting,
@@ -193,7 +193,7 @@ export function CategoryModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="category-modal-title"
-      className="fixed inset-0 z-50 flex animate-fade items-start justify-center overflow-y-auto bg-neutral-950/40 p-4 pt-[8vh] backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex animate-fade items-start justify-center overflow-y-auto bg-neutral-950/40 p-4 pt-[8vh] backdrop-blur-sm solid:bg-neutral-950/75"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <form
@@ -228,7 +228,7 @@ export function CategoryModal({
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <div className="flex items-end gap-2">
-                <label className="flex w-14 flex-col gap-1 text-[11px] font-medium text-ink-3">
+                <label className="flex w-14 flex-col gap-1 text-2xs font-medium text-ink-3">
                   Icon
                   <input
                     className={`${field()} text-center`}
@@ -239,13 +239,14 @@ export function CategoryModal({
                     aria-label="Icon (emoji)"
                   />
                 </label>
-                <label className="flex flex-1 flex-col gap-1 text-[11px] font-medium text-ink-3">
+                <label className="flex flex-1 flex-col gap-1 text-2xs font-medium text-ink-3">
                   Name
                   <input
                     ref={nameRef}
                     required
                     className={field()}
                     placeholder="e.g. UI Inspo"
+                    maxLength={MAX_CATEGORY_NAME}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                   />

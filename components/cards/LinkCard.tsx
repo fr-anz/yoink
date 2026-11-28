@@ -1,6 +1,7 @@
 import { Globe, Play } from "../icons";
 
 import { useBlobUrl } from "../../hooks/useBlobUrl";
+import { displayTitle } from "../../lib/display";
 import type { SavedItem } from "../../types/vault";
 import { formatTimestamp, PLATFORM_LABELS } from "../itemMeta";
 import { CardShell, type CardContext } from "./CardActions";
@@ -40,11 +41,11 @@ export function LinkCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
           />
           {video && (
             <>
-              <span className="absolute inset-0 m-auto flex size-11 items-center justify-center rounded-full bg-black/35 text-white ring-1 ring-white/30 backdrop-blur-md transition-transform duration-200 ease-spring group-hover:scale-110">
+              <span className="absolute inset-0 m-auto flex size-11 items-center justify-center rounded-full bg-black/35 text-white ring-1 ring-white/30 backdrop-blur-md solid:bg-black/75 transition-transform duration-200 ease-spring group-hover:scale-110">
                 <Play size={17} className="translate-x-px" fill="currentColor" />
               </span>
               {video.timestampSeconds ? (
-                <span className="absolute right-2 bottom-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums backdrop-blur-md">
+                <span className="absolute right-2 bottom-2 rounded-md bg-black/60 px-1.5 py-0.5 text-2xs font-medium text-white tabular-nums backdrop-blur-md">
                   {formatTimestamp(video.timestampSeconds)}
                 </span>
               ) : null}
@@ -53,13 +54,17 @@ export function LinkCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
         </div>
       )}
       <div className="flex flex-col gap-1 px-2 pt-2.5 pb-2">
-        <p className="line-clamp-2 text-sm leading-snug font-semibold">{item.title}</p>
+        <p dir="auto" className="line-clamp-2 text-sm leading-snug font-semibold wrap-anywhere">
+          {displayTitle(item)}
+        </p>
         {item.description && (
-          <p className="line-clamp-2 text-xs leading-relaxed text-ink-2">{item.description}</p>
+          <p dir="auto" className="line-clamp-2 text-xs leading-relaxed text-ink-2 wrap-anywhere">
+            {item.description}
+          </p>
         )}
         <div className="mt-1 flex items-center gap-1.5 text-xs text-ink-3">
           <Favicon hash={item.faviconHash} className="size-3.5" />
-          <span className="truncate">
+          <span dir="auto" className="truncate">
             {video
               ? [PLATFORM_LABELS[video.platform], video.channelName].filter(Boolean).join(" · ")
               : item.domain}

@@ -35,6 +35,7 @@ import {
 import { button } from "../../components/ui/styles";
 import { LibraryCanvas } from "../../components/views/VirtualViews";
 import { useCapture } from "../../hooks/useCapture";
+import { EXIT_MS, usePresence } from "../../hooks/usePresence";
 import { useSearch } from "../../hooks/useSearch";
 import { useSettings } from "../../hooks/useSettings";
 import { db, emptyTrash, listCategories } from "../../lib/db";
@@ -105,7 +106,7 @@ function PageHeader({ icon, title, count }: { icon: ReactNode; title: string; co
         <span className="text-ink-3">{icon}</span>
         {title}
       </h2>
-      {count !== undefined && <span className="text-sm text-ink-3 tabular-nums">{count}</span>}
+      {!!count && <span className="text-sm text-ink-3 tabular-nums">{count.toLocaleString()}</span>}
     </header>
   );
 }
@@ -120,6 +121,7 @@ export function App() {
   const [scrolled, setScrolled] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { status, show, capture, undo, dismiss } = useCapture();
+  const toast = usePresence(status);
   const [settings, updateSettings] = useSettings();
 
   // `#settings` and `#categories` route to their pages (the Side Panel gear links to settings).
@@ -174,6 +176,8 @@ export function App() {
     () => items?.filter((i) => selection.ids.has(i.id)) ?? [],
     [items, selection],
   );
+  const bulkVisible = page === "library" && selectedItems.length > 0;
+  const bulk = usePresence(bulkVisible && selectedItems);
   const clearSelection = useCallback(() => setSelection(EMPTY_SELECTION), []);
   const selectAll = useCallback(
     () => setSelection({ ids: new Set(order), anchor: order[0] ?? null }),
@@ -234,8 +238,18 @@ export function App() {
     });
   };
 
+  // The viewer stays mounted for its exit after a pointer close that has no card to return to.
+  const [leavingId, setLeavingId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!leavingId) return;
+    const timer = setTimeout(() => setLeavingId(null), EXIT_MS);
+    return () => clearTimeout(timer);
+  }, [leavingId]);
+  const viewerId = openId ?? leavingId;
+
   /** Images grow from their card into the viewer; other types open in place. */
   const openItem = useCallback((item: SavedItem) => {
+    setLeavingId(null);
     const from = item.type === "image" ? cardHero(item.id) : null;
     if (!from) return setOpenId(item.id);
     morph(() => setOpenId(item.id), {
@@ -247,13 +261,21 @@ export function App() {
     });
   }, []);
 
-  /** The viewer shrinks back into the card it came from, when that card is on screen. */
+  /**
+   * The viewer shrinks back into the card it came from, when that card is on screen.
+   * Otherwise it fades out (quick and plain); `instant` (Escape, the item left the
+   * view) closes at once.
+   */
   const closeItem = useCallback(
     ({ instant = false }: { instant?: boolean } = {}) => {
       const id = openId;
       const from = viewerHero();
       const to = id ? cardHero(id) : null;
-      if (instant || !from || !to || !inViewport(to, scrollRef.current)) return setOpenId(null);
+      if (instant || !id) return setOpenId(null);
+      if (!from || !to || !inViewport(to, scrollRef.current)) {
+        setLeavingId(id);
+        return setOpenId(null);
+      }
       morph(() => setOpenId(null), {
         before: () => nameElement(from, "hero"),
         after: () => nameElement(cardHero(id!), "hero"),
@@ -430,7 +452,7 @@ export function App() {
             </div>
 
             {dropping && (
-              <div className="pointer-events-none absolute inset-2 z-30 flex animate-fade flex-col items-center justify-center gap-3 rounded-[18px] border-2 border-dashed border-ink/20 bg-sheet/85 backdrop-blur-sm">
+              <div className="pointer-events-none absolute inset-2 z-30 flex animate-fade flex-col items-center justify-center gap-3 rounded-[18px] border-2 border-dashed border-ink/20 bg-sheet/85 backdrop-blur-sm solid:bg-sheet">
                 <span className="flex size-14 items-center justify-center rounded-2xl bg-ink text-on-ink shadow-float">
                   <Upload size={22} />
                 </span>
@@ -443,10 +465,11 @@ export function App() {
           </>
         )}
 
-        {page === "library" && selectedItems.length > 0 && (
+        {bulk.shown && (
           <div className="absolute bottom-4 left-1/2 z-40 max-w-[calc(100%-2rem)] -translate-x-1/2">
             <BulkBar
-              selected={selectedItems}
+              leaving={bulk.leaving}
+              selected={bulk.shown}
               total={order.length}
               categories={categories}
               currentCategory={category}
@@ -458,26 +481,33 @@ export function App() {
           </div>
         )}
 
-        {status && (
+        {toast.shown && (
           // Feedback never covers controls: with a dialog open it moves to the top edge
-          // (over the viewer's media area, beside its detail panel).
+          // (over the viewer's media area, beside its detail panel). Above the bulk bar it
+          // lifts with a transform, not by animating `bottom` (layout).
           <div
-            className={`z-[60] w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 transition-[bottom] duration-300 ease-out-soft ${
+            className={`z-[60] w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 ${
               openId
                 ? "fixed top-4 left-[calc((100%-368px)/2)]"
                 : categoryModal
                   ? "fixed top-4 left-1/2"
-                  : `absolute left-1/2 ${page === "library" && selectedItems.length ? "bottom-20" : "bottom-4"}`
+                  : `absolute bottom-4 left-1/2 transition-[translate] duration-240 ease-out-soft ${bulkVisible ? "-translate-y-16" : ""}`
             }`}
           >
-            <StatusBar status={status} onUndo={(id) => void undo(id)} onDismiss={dismiss} />
+            <StatusBar
+              status={toast.shown}
+              leaving={toast.leaving}
+              onUndo={(id) => void undo(id)}
+              onDismiss={dismiss}
+            />
           </div>
         )}
       </main>
 
-      {openId && items && (
+      {viewerId && items && (
         <ItemDetailModal
-          itemId={openId}
+          itemId={viewerId}
+          leaving={!openId}
           siblings={items}
           categories={categories}
           onNavigate={(item) => setOpenId(item.id)}

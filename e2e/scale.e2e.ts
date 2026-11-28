@@ -204,7 +204,8 @@ test("Dashboard opens 5,000 items (cold index, then from the saved snapshot)", a
   const all = dash
     .getByRole("navigation", { name: "Library" })
     .getByRole("button", { name: /^All/ });
-  expect(await all.textContent()).toContain(String(IMAGES + OTHERS));
+  // Counts are locale-formatted ("5,000"); compare the digits.
+  expect((await all.textContent())?.replace(/\D/g, "")).toBe(String(IMAGES + OTHERS));
 
   await dash.waitForTimeout(3000); // let the throttled index snapshot save
   t = performance.now();

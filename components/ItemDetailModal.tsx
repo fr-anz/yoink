@@ -5,6 +5,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Image as ImageIcon,
   Link as LinkIcon,
   Pin,
   PinOff,
@@ -13,7 +14,16 @@ import {
   X,
   ZoomIn,
 } from "./icons";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 
 import { copyImage, copyText, downloadBlob } from "./actions";
 import { CategoryGlyph } from "./cards/CardActions";
@@ -29,7 +39,8 @@ import {
   TYPE_ICONS,
 } from "./itemMeta";
 import { button, field, selectField } from "./ui/styles";
-import { useBlobUrl } from "../hooks/useBlobUrl";
+import { useBlob, useBlobUrl } from "../hooks/useBlobUrl";
+import { displayTitle } from "../lib/display";
 import {
   db,
   hardDeleteItem,
@@ -39,6 +50,7 @@ import {
   updateItem,
 } from "../lib/db";
 import { TYPE_LABELS, type Notice } from "../lib/labels";
+import { clamp, panBounds, resist, zoomScale, type Box } from "../lib/zoom";
 import { ITEM_TYPES, type ItemType, type SavedItem, type UserCategory } from "../types/vault";
 
 interface Props {
@@ -50,12 +62,44 @@ interface Props {
   /** `instant` skips the shrink-back animation (the item is leaving the view). */
   onClose: (options?: { instant?: boolean }) => void;
   notify: (notice: Notice) => void;
+  /** Set while it stays mounted to fade out after a close. */
+  leaving?: boolean;
+}
+
+interface Zoom {
+  scale: number;
+  /** Where it was clicked, in the image's own (unscaled) coordinates. */
+  origin: { x: number; y: number };
+  /** The image and viewport boxes when zoom began (layout does not move while zoomed). */
+  image: Box;
+  view: Box;
+  x: number;
+  y: number;
+}
+
+const ZOOM_TRANSITION = "transform 240ms var(--ease-out-soft)";
+const PAN_THRESHOLD_PX = 4;
+
+const toBox = ({ left, top, width, height }: DOMRect): Box => ({ left, top, width, height });
+const boundsOf = (z: Zoom) => panBounds(z.image, z.origin, z.scale, z.view);
+
+/** Write the zoom straight to the element: panning never goes through React state. */
+function applyZoom(el: HTMLElement, z: Zoom, x: number, y: number, animate: boolean) {
+  z.x = x;
+  z.y = y;
+  el.style.transition = animate ? ZOOM_TRANSITION : "none";
+  el.style.transformOrigin = `${z.origin.x}px ${z.origin.y}px`;
+  el.style.transform = `translate(${x}px, ${y}px) scale(${z.scale})`;
 }
 
 /**
  * The full-resolution original, loaded on demand (thumbnails are used everywhere
  * else). The thumbnail shows first so the viewer never opens empty, and the box
  * is sized from the stored dimensions so the swap to full resolution does not jump.
+ *
+ * Click zooms to full resolution from the point clicked, and click again fits it back.
+ * While zoomed, dragging pans the image 1:1 with rubber-band resistance past its edges,
+ * and it settles back inside on release; the wheel or trackpad pans too.
  */
 function FullImage({
   hash,
@@ -70,41 +114,156 @@ function FullImage({
   size?: { width: number; height: number };
   hero?: boolean;
 }) {
-  const full = useBlobUrl(hash);
+  const { url: full, missing } = useBlob(hash);
   const thumb = useBlobUrl(full ? undefined : placeholder);
   const src = full ?? thumb;
   const [zoomed, setZoomed] = useState(false);
-  if (!src) return null;
+  const viewport = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLSpanElement>(null);
+  const zoom = useRef<Zoom | null>(null);
+  const drag = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    from: { x: number; y: number };
+    moved: boolean;
+  } | null>(null);
+  const swallowClick = useRef(false);
+
+  // The wheel or trackpad pans while zoomed. A non-passive listener (React's is passive),
+  // attached through a ref callback so it follows the element's lifetime.
+  const attachViewport = useCallback((view: HTMLDivElement | null) => {
+    viewport.current = view;
+    if (!view) return;
+    const onWheel = (e: WheelEvent) => {
+      const z = zoom.current;
+      const el = stage.current;
+      if (!z || !el) return;
+      e.preventDefault();
+      const b = boundsOf(z);
+      applyZoom(el, z, clamp(z.x - e.deltaX, b.x), clamp(z.y - e.deltaY, b.y), false);
+    };
+    view.addEventListener("wheel", onWheel, { passive: false });
+    return () => view.removeEventListener("wheel", onWheel);
+  }, []);
+
+  if (!src)
+    return missing ? (
+      <p className="flex h-full items-center justify-center gap-2 text-sm text-white/60">
+        <ImageIcon size={16} /> This image is missing from your library.
+      </p>
+    ) : null;
   const fit: CSSProperties | undefined =
-    size?.width && size.height && !zoomed
+    size?.width && size.height
       ? {
           width: `min(100%, calc((100vh - 5rem) * ${size.width / size.height}), ${size.width}px)`,
           aspectRatio: `${size.width} / ${size.height}`,
         }
       : undefined;
+
+  const toggle = (e: MouseEvent) => {
+    if (swallowClick.current) {
+      swallowClick.current = false;
+      return;
+    }
+    const el = stage.current;
+    const view = viewport.current;
+    if (!el || !view) return;
+    // Enter/Space (detail 0) toggles instantly: keyboard actions do not animate.
+    const animate = e.detail !== 0;
+    if (zoom.current) {
+      zoom.current = null;
+      el.style.transition = animate ? ZOOM_TRANSITION : "none";
+      el.style.transform = "";
+      setZoomed(false);
+      return;
+    }
+    const image = toBox(el.getBoundingClientRect());
+    const origin = animate
+      ? { x: e.clientX - image.left, y: e.clientY - image.top }
+      : { x: image.width / 2, y: image.height / 2 };
+    const natural = el.querySelector("img")?.naturalWidth ?? 0;
+    const z: Zoom = {
+      scale: zoomScale(natural, image.width),
+      origin,
+      image,
+      view: toBox(view.getBoundingClientRect()),
+      x: 0,
+      y: 0,
+    };
+    zoom.current = z;
+    const b = boundsOf(z);
+    applyZoom(el, z, clamp(0, b.x), clamp(0, b.y), animate);
+    setZoomed(true);
+  };
+
+  const endDrag = (e: PointerEvent, released: boolean) => {
+    const d = drag.current;
+    const z = zoom.current;
+    const el = stage.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    if (!d.moved || !z || !el) return;
+    // The click that follows a pan must not zoom out (a cancel has no click).
+    swallowClick.current = released;
+    const b = boundsOf(z);
+    applyZoom(el, z, clamp(z.x, b.x), clamp(z.y, b.y), true);
+  };
+
   return (
-    <div className={`relative h-full w-full ${zoomed ? "overflow-auto" : "overflow-hidden"}`}>
+    <div ref={attachViewport} className="relative h-full w-full overflow-hidden">
       <button
         type="button"
-        onClick={() => setZoomed((z) => !z)}
+        onClick={toggle}
+        onPointerDown={(e) => {
+          const z = zoom.current;
+          if (!z || e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = {
+            id: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            from: { x: z.x, y: z.y },
+            moved: false,
+          };
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          const z = zoom.current;
+          const el = stage.current;
+          if (!d || d.id !== e.pointerId || !z || !el) return;
+          const dx = e.clientX - d.x;
+          const dy = e.clientY - d.y;
+          if (!d.moved && Math.hypot(dx, dy) < PAN_THRESHOLD_PX) return;
+          d.moved = true;
+          const b = boundsOf(z);
+          applyZoom(
+            el,
+            z,
+            resist(d.from.x + dx, b.x, z.view.width),
+            resist(d.from.y + dy, b.y, z.view.height),
+            false,
+          );
+        }}
+        onPointerUp={(e) => endDrag(e, true)}
+        onPointerCancel={(e) => endDrag(e, false)}
         aria-label={zoomed ? "Fit to screen" : "Zoom to full size"}
-        className={`flex min-h-full min-w-full items-center justify-center outline-none ${zoomed ? "cursor-zoom-out" : "cursor-zoom-in"}`}
+        className={`flex min-h-full min-w-full items-center justify-center outline-none ${zoomed ? "cursor-grab touch-none active:cursor-grabbing" : "cursor-zoom-in"}`}
       >
-        <span className="relative inline-flex max-h-full max-w-full" style={fit}>
+        <span ref={stage} className="relative inline-flex max-h-full max-w-full" style={fit}>
           <img
             src={src}
             alt={alt}
+            draggable={false}
             data-hero={hero && !zoomed ? "" : undefined}
             className={
-              zoomed
-                ? "max-w-none"
-                : fit
-                  ? "h-auto w-full rounded-2xl object-cover shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]"
-                  : "max-h-[calc(100vh-5rem)] max-w-full rounded-2xl object-contain shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]"
+              fit
+                ? "h-auto w-full rounded-2xl object-cover shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]"
+                : "max-h-[calc(100vh-5rem)] max-w-full rounded-2xl object-contain shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]"
             }
           />
           {!zoomed && (
-            <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-lg bg-black/45 p-1.5 text-white/85 backdrop-blur-md">
+            <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-lg bg-black/45 p-1.5 text-white/85 backdrop-blur-md solid:bg-black/80">
               <ZoomIn size={14} />
             </span>
           )}
@@ -123,7 +282,8 @@ function GalleryThumb({
   active: boolean;
   onClick: () => void;
 }) {
-  const src = useBlobUrl(hash);
+  const { url: src, missing } = useBlob(hash);
+  if (missing) return null;
   return (
     <button
       type="button"
@@ -136,7 +296,9 @@ function GalleryThumb({
   );
 }
 
-function Media({ item }: { item: SavedItem }) {
+/** `rise` is set only for the item the viewer opened on: paging with ←/→ swaps in place. */
+function Media({ item, rise }: { item: SavedItem; rise: boolean }) {
+  const enter = rise ? "animate-rise" : "";
   const [index, setIndex] = useState(0);
   const preview = useBlobUrl(item.type === "image" ? undefined : item.thumbnailHash);
   const attachments = Array.from(new Set(item.postMeta?.attachmentHashes ?? []));
@@ -174,14 +336,20 @@ function Media({ item }: { item: SavedItem }) {
   }
   if (item.type === "quote") {
     return (
-      <blockquote className="max-w-2xl animate-rise p-10 font-serif text-2xl leading-relaxed whitespace-pre-line text-white/90">
+      <blockquote
+        dir="auto"
+        className={`max-h-full max-w-2xl overflow-y-auto ${enter} p-10 font-serif text-2xl leading-relaxed whitespace-pre-line text-white/90 wrap-anywhere`}
+      >
         {item.quoteMeta?.text}
       </blockquote>
     );
   }
   if (item.type === "post") {
     return (
-      <p className="max-w-2xl animate-rise p-10 text-lg leading-relaxed whitespace-pre-line text-white/90">
+      <p
+        dir="auto"
+        className={`max-h-full max-w-2xl overflow-y-auto ${enter} p-10 text-lg leading-relaxed whitespace-pre-line text-white/90 wrap-anywhere`}
+      >
         {item.postMeta?.bodyText || item.title}
       </p>
     );
@@ -190,10 +358,15 @@ function Media({ item }: { item: SavedItem }) {
     <img
       src={preview}
       alt=""
-      className="max-h-[70vh] max-w-full animate-rise rounded-2xl object-contain shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]"
+      className={`max-h-[70vh] max-w-full ${enter} rounded-2xl object-contain shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]`}
     />
   ) : (
-    <p className="animate-rise p-10 text-center text-white/60">{item.description ?? item.url}</p>
+    <p
+      dir="auto"
+      className={`max-h-full max-w-2xl overflow-y-auto ${enter} p-10 text-center text-white/60 wrap-anywhere`}
+    >
+      {item.description ?? item.url}
+    </p>
   );
 }
 
@@ -227,7 +400,7 @@ const row = (label: string, value: string | number | false | undefined | null) =
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-[11px] font-medium text-ink-3">{title}</h3>
+      <h3 className="text-2xs font-medium text-ink-3">{title}</h3>
       {children}
     </section>
   );
@@ -238,11 +411,13 @@ function DetailPanel({
   categories,
   onClose,
   notify,
+  rise,
 }: {
   item: SavedItem;
   categories: readonly UserCategory[];
   onClose: Props["onClose"];
   notify: Props["notify"];
+  rise: boolean;
 }) {
   const [title, setTitle] = useState(item.title);
   const [notes, setNotes] = useState(item.userNotes ?? "");
@@ -288,7 +463,9 @@ function DetailPanel({
   ].filter((r): r is [string, string] => Boolean(r));
 
   return (
-    <aside className="m-2 ml-0 flex w-full max-w-[360px] shrink-0 animate-rise flex-col overflow-hidden rounded-[22px] bg-raised text-ink shadow-float">
+    <aside
+      className={`m-2 ml-0 flex w-full max-w-[360px] shrink-0 ${rise ? "animate-rise" : ""} transition-[translate] duration-150 ease-out-soft group-data-leaving/viewer:translate-y-1.5 flex-col overflow-hidden rounded-[22px] bg-raised text-ink shadow-float`}
+    >
       <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-2">
         <div className="flex min-w-0 items-center gap-2.5">
           {item.postMeta ? (
@@ -319,9 +496,13 @@ function DetailPanel({
         </button>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4">
+      {/* Children keep their height and the column scrolls: shrinking them clipped a long
+          title mid-glyph. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4 *:shrink-0">
         <textarea
           aria-label="Title"
+          dir="auto"
+          placeholder={displayTitle(item)}
           // Fallback height where `field-sizing: content` is unsupported (Firefox).
           rows={Math.min(3, Math.ceil(title.length / 30) || 1)}
           className="field-sizing-content -mx-2 resize-none rounded-lg bg-transparent px-2 py-1 text-lg leading-snug font-semibold outline-none transition-colors hover:bg-tray focus:bg-tray"
@@ -396,19 +577,22 @@ function DetailPanel({
                     type="button"
                     aria-pressed={on}
                     onClick={() => void setCategoryOnItems(db, [item.id], c.id, { remove: on })}
-                    className={`inline-flex h-7 items-center gap-1.5 rounded-full pr-2.5 pl-1 text-xs font-medium transition-[background-color,color,transform] duration-150 active:scale-95 ${
+                    title={c.name}
+                    className={`inline-flex h-7 max-w-full items-center gap-1.5 rounded-full pr-2.5 pl-1 text-xs font-medium transition-[background-color,color,transform] duration-150 active:scale-95 ${
                       on ? "text-white shadow-raised" : "bg-tray text-ink-2 hover:bg-tray-strong"
                     }`}
                     style={on ? { backgroundColor: c.color || "#525252" } : undefined}
                   >
                     {on ? (
-                      <span className="flex size-5 items-center justify-center rounded-full bg-white/20 text-[11px]">
+                      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-white/20 text-2xs">
                         {c.icon || "📁"}
                       </span>
                     ) : (
                       <CategoryGlyph category={c} />
                     )}
-                    {c.name}
+                    <span dir="auto" className="min-w-0 truncate">
+                      {c.name}
+                    </span>
                   </button>
                 );
               })}
@@ -507,6 +691,7 @@ export function ItemDetailModal({
   onNavigate,
   onClose,
   notify,
+  leaving = false,
 }: Props) {
   // `null` = gone, `undefined` = still loading.
   const item = useLiveQuery(async () => (await db.items.get(itemId)) ?? null, [itemId]);
@@ -514,18 +699,33 @@ export function ItemDetailModal({
   const index = siblings.findIndex((s) => s.id === itemId);
   const prev = index > 0 ? siblings[index - 1] : undefined;
   const next = index >= 0 ? siblings[index + 1] : undefined;
+  // The viewer rises in once, for the item it opened on. Paging (often by keyboard,
+  // many times in a row) swaps content in place: replaying the entrance on every
+  // step made the whole panel jump.
+  const [openedOn] = useState(itemId);
+  const [paged, setPaged] = useState(false);
+  const rise = !paged && item?.id === openedOn;
+  const navigate = useCallback(
+    (target: SavedItem) => {
+      setPaged(true);
+      onNavigate(target);
+    },
+    [onNavigate],
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return onClose();
+      if (leaving) return;
+      // A keyboard close snaps; the shrink-back into the card is for pointer closes.
+      if (e.key === "Escape") return onClose({ instant: true });
       const typing = e.target instanceof Element && e.target.closest("input, textarea, select");
       if (typing) return;
-      if (e.key === "ArrowLeft" && prev) onNavigate(prev);
-      if (e.key === "ArrowRight" && next) onNavigate(next);
+      if (e.key === "ArrowLeft" && prev) navigate(prev);
+      if (e.key === "ArrowRight" && next) navigate(next);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, onNavigate, prev, next]);
+  }, [onClose, navigate, prev, next, leaving]);
 
   useEffect(() => closeRef.current?.focus(), []);
 
@@ -540,8 +740,8 @@ export function ItemDetailModal({
       <button
         type="button"
         aria-label={label}
-        onClick={() => onNavigate(target)}
-        className={`absolute top-1/2 ${side} z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 backdrop-blur-md transition-[background-color,transform] duration-150 hover:bg-white/20 active:scale-95`}
+        onClick={() => navigate(target)}
+        className={`absolute top-1/2 ${side} z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 backdrop-blur-md solid:bg-neutral-700 transition-[background-color,transform] duration-150 hover:bg-white/20 active:scale-95`}
       >
         {icon}
       </button>
@@ -551,8 +751,9 @@ export function ItemDetailModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={item.title}
-      className="fixed inset-0 z-50 flex animate-fade bg-neutral-950/80 backdrop-blur-md"
+      aria-label={displayTitle(item)}
+      data-leaving={leaving || undefined}
+      className={`group/viewer fixed inset-0 z-50 flex animate-fade bg-neutral-950/85 transition-opacity duration-150 ease-out-soft solid:bg-neutral-950 data-leaving:pointer-events-none data-leaving:opacity-0`}
     >
       <div
         className="relative flex min-w-0 flex-1 items-center justify-center px-16 py-6"
@@ -562,10 +763,10 @@ export function ItemDetailModal({
           Close
         </button>
         {nav(prev, "Previous item", <ChevronLeft size={20} />, "left-4")}
-        <Media key={item.id} item={item} />
+        <Media key={item.id} item={item} rise={rise} />
         {nav(next, "Next item", <ChevronRight size={20} />, "right-4")}
         {siblings.length > 1 && index >= 0 && (
-          <span className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/70 tabular-nums backdrop-blur-md">
+          <span className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-2.5 py-1 text-2xs font-medium text-white/70 tabular-nums backdrop-blur-md solid:bg-neutral-800 solid:text-white">
             {index + 1} / {siblings.length}
           </span>
         )}
@@ -576,6 +777,7 @@ export function ItemDetailModal({
         categories={categories}
         onClose={onClose}
         notify={notify}
+        rise={rise}
       />
     </div>
   );
