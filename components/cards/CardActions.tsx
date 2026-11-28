@@ -320,7 +320,7 @@ function RenameField({ item, row, onDone }: { item: SavedItem; row: boolean; onD
         }
       }}
       onBlur={save}
-      className={`absolute z-30 animate-menu ${field("sm", "raised")} ${
+      className={`absolute z-30 ${field("sm", "raised")} ${
         row ? "top-1/2 right-2 left-[60px] -translate-y-1/2" : "inset-x-2 top-2"
       }`}
     />

@@ -148,7 +148,8 @@
   --hint-size: 11px;
 }
 
-/* Leaving is quick and plain (get out of the way); arriving uses a spring (see [data-open]). */
+/* Leaving is quick and plain (get out of the way), but never ease-in: an exit that
+   starts slowly lingers over the page the user is returning to. */
 .dock {
   display: flex;
   gap: var(--dock-gap);
@@ -158,8 +159,8 @@
   opacity: 0;
   pointer-events: none;
   transition:
-    transform 160ms ease-in,
-    opacity 140ms ease-in;
+    transform 150ms var(--dock-out),
+    opacity 120ms var(--dock-out);
 }
 
 .dock[data-open="true"] {

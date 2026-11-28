@@ -13,7 +13,14 @@ import {
   X,
   ZoomIn,
 } from "./icons";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 
 import { copyImage, copyText, downloadBlob } from "./actions";
 import { CategoryGlyph } from "./cards/CardActions";
@@ -136,7 +143,9 @@ function GalleryThumb({
   );
 }
 
-function Media({ item }: { item: SavedItem }) {
+/** `rise` is set only for the item the viewer opened on: paging with ←/→ swaps in place. */
+function Media({ item, rise }: { item: SavedItem; rise: boolean }) {
+  const enter = rise ? "animate-rise" : "";
   const [index, setIndex] = useState(0);
   const preview = useBlobUrl(item.type === "image" ? undefined : item.thumbnailHash);
   const attachments = Array.from(new Set(item.postMeta?.attachmentHashes ?? []));
@@ -174,14 +183,18 @@ function Media({ item }: { item: SavedItem }) {
   }
   if (item.type === "quote") {
     return (
-      <blockquote className="max-w-2xl animate-rise p-10 font-serif text-2xl leading-relaxed whitespace-pre-line text-white/90">
+      <blockquote
+        className={`max-w-2xl ${enter} p-10 font-serif text-2xl leading-relaxed whitespace-pre-line text-white/90`}
+      >
         {item.quoteMeta?.text}
       </blockquote>
     );
   }
   if (item.type === "post") {
     return (
-      <p className="max-w-2xl animate-rise p-10 text-lg leading-relaxed whitespace-pre-line text-white/90">
+      <p
+        className={`max-w-2xl ${enter} p-10 text-lg leading-relaxed whitespace-pre-line text-white/90`}
+      >
         {item.postMeta?.bodyText || item.title}
       </p>
     );
@@ -190,10 +203,10 @@ function Media({ item }: { item: SavedItem }) {
     <img
       src={preview}
       alt=""
-      className="max-h-[70vh] max-w-full animate-rise rounded-2xl object-contain shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]"
+      className={`max-h-[70vh] max-w-full ${enter} rounded-2xl object-contain shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]`}
     />
   ) : (
-    <p className="animate-rise p-10 text-center text-white/60">{item.description ?? item.url}</p>
+    <p className={`${enter} p-10 text-center text-white/60`}>{item.description ?? item.url}</p>
   );
 }
 
@@ -238,11 +251,13 @@ function DetailPanel({
   categories,
   onClose,
   notify,
+  rise,
 }: {
   item: SavedItem;
   categories: readonly UserCategory[];
   onClose: Props["onClose"];
   notify: Props["notify"];
+  rise: boolean;
 }) {
   const [title, setTitle] = useState(item.title);
   const [notes, setNotes] = useState(item.userNotes ?? "");
@@ -288,7 +303,9 @@ function DetailPanel({
   ].filter((r): r is [string, string] => Boolean(r));
 
   return (
-    <aside className="m-2 ml-0 flex w-full max-w-[360px] shrink-0 animate-rise flex-col overflow-hidden rounded-[22px] bg-raised text-ink shadow-float">
+    <aside
+      className={`m-2 ml-0 flex w-full max-w-[360px] shrink-0 ${rise ? "animate-rise" : ""} flex-col overflow-hidden rounded-[22px] bg-raised text-ink shadow-float`}
+    >
       <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-2">
         <div className="flex min-w-0 items-center gap-2.5">
           {item.postMeta ? (
@@ -514,18 +531,32 @@ export function ItemDetailModal({
   const index = siblings.findIndex((s) => s.id === itemId);
   const prev = index > 0 ? siblings[index - 1] : undefined;
   const next = index >= 0 ? siblings[index + 1] : undefined;
+  // The viewer rises in once, for the item it opened on. Paging (often by keyboard,
+  // many times in a row) swaps content in place: replaying the entrance on every
+  // step made the whole panel jump.
+  const [openedOn] = useState(itemId);
+  const [paged, setPaged] = useState(false);
+  const rise = !paged && item?.id === openedOn;
+  const navigate = useCallback(
+    (target: SavedItem) => {
+      setPaged(true);
+      onNavigate(target);
+    },
+    [onNavigate],
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return onClose();
+      // A keyboard close snaps; the shrink-back into the card is for pointer closes.
+      if (e.key === "Escape") return onClose({ instant: true });
       const typing = e.target instanceof Element && e.target.closest("input, textarea, select");
       if (typing) return;
-      if (e.key === "ArrowLeft" && prev) onNavigate(prev);
-      if (e.key === "ArrowRight" && next) onNavigate(next);
+      if (e.key === "ArrowLeft" && prev) navigate(prev);
+      if (e.key === "ArrowRight" && next) navigate(next);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, onNavigate, prev, next]);
+  }, [onClose, navigate, prev, next]);
 
   useEffect(() => closeRef.current?.focus(), []);
 
@@ -540,7 +571,7 @@ export function ItemDetailModal({
       <button
         type="button"
         aria-label={label}
-        onClick={() => onNavigate(target)}
+        onClick={() => navigate(target)}
         className={`absolute top-1/2 ${side} z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 backdrop-blur-md transition-[background-color,transform] duration-150 hover:bg-white/20 active:scale-95`}
       >
         {icon}
@@ -562,7 +593,7 @@ export function ItemDetailModal({
           Close
         </button>
         {nav(prev, "Previous item", <ChevronLeft size={20} />, "left-4")}
-        <Media key={item.id} item={item} />
+        <Media key={item.id} item={item} rise={rise} />
         {nav(next, "Next item", <ChevronRight size={20} />, "right-4")}
         {siblings.length > 1 && index >= 0 && (
           <span className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/70 tabular-nums backdrop-blur-md">
@@ -576,6 +607,7 @@ export function ItemDetailModal({
         categories={categories}
         onClose={onClose}
         notify={notify}
+        rise={rise}
       />
     </div>
   );
