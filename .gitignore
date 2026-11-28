@@ -38,3 +38,8 @@ e2e/artifacts
 
 # machine-local dev browser config (see AGENTS.md)
 web-ext.config.ts
+
+# Locally installed agent skills
+.agents/
+.claude/skills/
+skills-lock.json
