@@ -117,6 +117,22 @@ test("text and platform fields read post, quote and video metadata", () => {
   ).toBe(true);
 });
 
+test("a type rule matches text items by their shown name or their stored name", () => {
+  const quote = item({ type: "quote", quoteMeta: { text: "Simplicity" } });
+  for (const value of ["text", "Text", "quote"]) {
+    expect(matchesRules(quote, group("all", { field: "type", operator: "equals", value }))).toBe(
+      true,
+    );
+  }
+  expect(
+    matchesRules(quote, group("all", { field: "type", operator: "regex", value: "^te" })),
+  ).toBe(true);
+  const link = item({ type: "link" });
+  expect(
+    matchesRules(link, group("all", { field: "type", operator: "equals", value: "text" })),
+  ).toBe(false);
+});
+
 test("matchingCategories returns only categories whose rules match", () => {
   const cats = [
     category("gh", group("all", { field: "domain", operator: "contains", value: "github.com" })),

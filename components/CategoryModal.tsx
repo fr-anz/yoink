@@ -53,7 +53,7 @@ const OPERATOR_LABELS: Record<RuleCondition["operator"], string> = {
   regex: "matches regex",
 };
 const PLACEHOLDERS: Record<RuleCondition["field"], string> = {
-  type: "image, post, link, video, quote",
+  type: "image, post, link, video, text",
   domain: "github.com",
   url: "/design/",
   title: "keyword",

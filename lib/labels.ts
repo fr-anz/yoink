@@ -1,11 +1,13 @@
 import type { CaptureResult, ItemType } from "../types/vault";
 
+/** What users see for each type. The stored names stay as they are (`quote` is shown as
+ * "Text"), so renaming one here needs no migration. */
 export const TYPE_LABELS: Record<ItemType, string> = {
   image: "Images",
   post: "Posts",
   link: "Links",
   video: "Videos",
-  quote: "Quotes",
+  quote: "Text",
 };
 
 export interface Notice {

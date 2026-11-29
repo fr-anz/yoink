@@ -237,7 +237,7 @@ describe("floating dock capture", () => {
     });
   });
 
-  test("selected text → Quote", async () => {
+  test("selected text → Text", async () => {
     await page.evaluate(() => {
       const range = document.createRange();
       range.selectNodeContents(document.getElementById("quote")!);
@@ -245,7 +245,7 @@ describe("floating dock capture", () => {
       getSelection()!.addRange(range);
     });
     await dragToDock(page.locator("#quote"));
-    await toast("Saved to Quotes");
+    await toast("Saved to Text");
     const quote = (await vault()).items.find((i) => i.type === "quote");
     expect(quote?.quoteMeta?.text).toBe("The quick brown fox jumps over the lazy dog.");
     await page.evaluate(() => getSelection()!.removeAllRanges());
@@ -993,17 +993,17 @@ describe("settings, theme and backup", () => {
     const quotes = async () => {
       await library.getByRole("button", { name: /^Show: / }).click();
       const menu = library.getByRole("menu", { name: "Show" });
-      const n = await menu.getByRole("menuitemradio", { name: /^Quotes/ }).count();
+      const n = await menu.getByRole("menuitemradio", { name: /^Text/ }).count();
       await library.keyboard.press("Escape");
       await menu.waitFor({ state: "detached" });
       return n;
     };
     expect(await quotes()).toBe(1);
-    await settings.getByRole("checkbox", { name: "Quotes" }).uncheck();
+    await settings.getByRole("checkbox", { name: "Text" }).uncheck();
     expect((await getStoredSettings()).hiddenTypes).toEqual(["quote"]);
     await library.reload();
     expect(await quotes()).toBe(0);
-    await settings.getByRole("checkbox", { name: "Quotes" }).check();
+    await settings.getByRole("checkbox", { name: "Text" }).check();
     await library.close();
   });
 
@@ -1142,7 +1142,7 @@ describe("release hardening", () => {
         );
         return visit(rest);
       };
-      await visit(["Images", "Posts", "Links", "Videos", "Quotes"]);
+      await visit(["Images", "Posts", "Links", "Videos", "Text"]);
     } finally {
       await ctx.setOffline(false);
       await dash.close();
