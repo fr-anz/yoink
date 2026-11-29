@@ -136,7 +136,7 @@ export function PickerMenu<K extends string>({
                   </span>
                 )}
                 <span className="flex w-3.5 shrink-0 justify-center text-ink">
-                  {on && <Check size={14} strokeWidth={2.5} aria-hidden className="animate-pop" />}
+                  {on && <Check size={14} aria-hidden className="animate-pop" />}
                 </span>
               </button>
             );

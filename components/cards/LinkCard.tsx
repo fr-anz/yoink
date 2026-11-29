@@ -42,7 +42,7 @@ export function LinkCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) {
           {video && (
             <>
               <span className="absolute inset-0 m-auto flex size-11 items-center justify-center rounded-full bg-black/35 text-white ring-1 ring-white/30 backdrop-blur-md solid:bg-black/75 transition-transform duration-200 ease-spring group-hover:scale-110">
-                <Play size={17} className="translate-x-px" fill="currentColor" />
+                <Play size={17} className="translate-x-px" />
               </span>
               {video.timestampSeconds ? (
                 <span className="absolute right-2 bottom-2 rounded-md bg-black/60 px-1.5 py-0.5 text-2xs font-medium text-white tabular-nums backdrop-blur-md">

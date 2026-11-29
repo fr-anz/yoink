@@ -506,7 +506,7 @@ export function CardShell({
             row ? "bottom-1 left-1 size-5" : "top-2 right-2 size-6"
           } ${row ? "" : "group-hover:opacity-0 group-focus-visible:opacity-0 group-data-kbd:opacity-0 group-data-menu:opacity-0"} ${showCheckbox ? "opacity-0" : ""}`}
         >
-          <Pin size={row ? 10 : 12} className="rotate-45" fill="currentColor" />
+          <Pin size={row ? 12 : 14} />
         </span>
       )}
       {selection && (
@@ -527,7 +527,7 @@ export function CardShell({
               : "bg-raised/90 text-transparent shadow-raised backdrop-blur-md hover:text-ink-3 solid:bg-raised"
           } ${showCheckbox ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}
         >
-          <Check size={12} strokeWidth={3} />
+          <Check size={12} />
         </button>
       )}
     </article>

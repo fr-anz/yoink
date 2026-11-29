@@ -3,7 +3,7 @@ import {
   Image as ImageIcon,
   Link as LinkIcon,
   MessageSquare,
-  Quote,
+  TextSquare,
   type IconComponent,
 } from "./icons";
 
@@ -15,7 +15,7 @@ export const TYPE_ICONS: Record<ItemType, IconComponent> = {
   post: MessageSquare,
   link: LinkIcon,
   video: Film,
-  quote: Quote,
+  quote: TextSquare,
 };
 
 export const PLATFORM_LABELS: Record<PostPlatform | VideoPlatform, string> = {

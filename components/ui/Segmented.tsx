@@ -75,7 +75,7 @@ export function Segmented<T extends string>({
             } ${active ? "text-ink" : "text-ink-2 hover:text-ink"}`}
           >
             {prefix && <span aria-hidden>{prefix}</span>}
-            {Icon && <Icon size={14} strokeWidth={active ? 2.25 : 2} />}
+            {Icon && <Icon size={14} />}
             {!iconOnly && text}
           </button>
         );

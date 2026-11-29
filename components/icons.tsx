@@ -5,16 +5,15 @@ import { ICON_ATTRS, ICONS, type IconName } from "../lib/icons";
 export interface IconProps extends Omit<SVGProps<SVGSVGElement>, "ref"> {
   /** Width and height in px (default 24). */
   size?: number;
-  strokeWidth?: number;
   style?: CSSProperties;
 }
 
 /** Any icon in the set, e.g. for a prop that takes "which icon". */
 export type IconComponent = (props: IconProps) => React.JSX.Element;
 
-/** The drawing rules live with the data in `lib/icons.ts`. */
+/** Each icon is one filled path; the drawings live in `scripts/icons/source.ts`. */
 function make(name: IconName, displayName: string): IconComponent {
-  const Icon = ({ size = 24, strokeWidth, children: _children, ...props }: IconProps) =>
+  const Icon = ({ size = 24, children: _children, ...props }: IconProps) =>
     createElement(
       "svg",
       {
@@ -22,15 +21,11 @@ function make(name: IconName, displayName: string): IconComponent {
         height: size,
         viewBox: ICON_ATTRS.viewBox,
         fill: ICON_ATTRS.fill,
-        stroke: ICON_ATTRS.stroke,
-        strokeWidth: strokeWidth ?? Number(ICON_ATTRS["stroke-width"]),
-        strokeLinecap: ICON_ATTRS["stroke-linecap"],
-        strokeLinejoin: ICON_ATTRS["stroke-linejoin"],
         // Decorative unless the caller names it.
         "aria-hidden": props["aria-label"] ? undefined : true,
         ...props,
       },
-      ICONS[name].map(([tag, attrs], i) => createElement(tag, { key: i, ...attrs })),
+      createElement("path", { d: ICONS[name] }),
     );
   Icon.displayName = displayName;
   return Icon;
@@ -73,11 +68,11 @@ export const Pin = make("pin", "Pin");
 export const PinOff = make("pinOff", "PinOff");
 export const Play = make("play", "Play");
 export const Plus = make("plus", "Plus");
-export const Quote = make("quote", "Quote");
 export const RotateCcw = make("rotateCcw", "RotateCcw");
 export const Search = make("search", "Search");
 export const SearchX = make("searchX", "SearchX");
 export const Settings = make("settings", "Settings");
+export const TextSquare = make("text", "TextSquare");
 export const Sun = make("sun", "Sun");
 export const Trash2 = make("trash", "Trash2");
 export const Undo2 = make("undo", "Undo2");

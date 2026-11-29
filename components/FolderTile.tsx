@@ -98,7 +98,7 @@ export function FolderTile({
               title="Pinned to the drop dock"
               className="flex size-6 items-center justify-center rounded-full bg-white/25 backdrop-blur-sm"
             >
-              <Pin size={12} className="rotate-45" fill="currentColor" />
+              <Pin size={14} />
             </span>
           )}
         </div>
