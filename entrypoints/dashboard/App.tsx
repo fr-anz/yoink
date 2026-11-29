@@ -17,6 +17,7 @@ import { SettingsPage } from "./Settings";
 import { CategoriesIcon, SMART_ICONS, smartLabel, Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { CategoryModal } from "../../components/CategoryModal";
+import { SearchInput } from "../../components/SearchInput";
 import {
   CategoryGlyph,
   ITEM_DRAG_TYPE,
@@ -99,14 +100,26 @@ function emptyMessage(view: LibraryView, shown?: ItemType): { title: string; bod
   }
 }
 
-function PageHeader({ icon, title, count }: { icon: ReactNode; title: string; count?: number }) {
+function PageHeader({
+  icon,
+  title,
+  count,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  count?: number;
+  /** Controls on the right (the Collections search). */
+  children?: ReactNode;
+}) {
   return (
     <header className="flex items-center gap-2.5 px-5 pt-4 pb-3">
-      <h2 className="flex items-center gap-2.5 text-[17px] font-semibold tracking-tight">
+      <h2 className="flex items-center gap-2.5 text-[1.0625rem] font-semibold tracking-tight">
         <span className="text-ink-3">{icon}</span>
         {title}
       </h2>
       {!!count && <span className="text-sm text-ink-3 tabular-nums">{count.toLocaleString()}</span>}
+      {children && <div className="ml-auto flex min-w-0 items-center gap-2">{children}</div>}
     </header>
   );
 }
@@ -133,6 +146,13 @@ export function App() {
   }, []);
 
   const [search, setSearch] = useState("");
+  /** Collections page search (folder names); it starts empty each time the page opens. */
+  const [collectionSearch, setCollectionSearch] = useState("");
+  const [searchedPage, setSearchedPage] = useState(page);
+  if (searchedPage !== page) {
+    setSearchedPage(page);
+    setCollectionSearch("");
+  }
   const query = useDeferredValue(search);
 
   const key = viewKey(view);
@@ -344,10 +364,24 @@ export function App() {
           </>
         ) : page === "categories" ? (
           <>
-            <PageHeader icon={<CategoriesIcon size={18} />} title="Collections" />
+            <PageHeader icon={<CategoriesIcon size={18} />} title="Collections">
+              {categories.length > 0 && (
+                <SearchInput
+                  value={collectionSearch}
+                  onChange={setCollectionSearch}
+                  label="Search collections"
+                  className="w-64 min-w-0 shrink"
+                />
+              )}
+            </PageHeader>
             <div key="categories" className="min-h-0 flex-1 overflow-y-auto">
               <CategoriesPage
                 categories={categories}
+                query={collectionSearch}
+                onSearchItems={(q) => {
+                  setSearch(q);
+                  selectView({ kind: "smart", id: "all" }, []);
+                }}
                 counts={counts}
                 previews={previews}
                 onView={selectView}

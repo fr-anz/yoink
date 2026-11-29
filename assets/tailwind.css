@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+/* Allo (allo-font, SIL OFL 1.1): the full variable font, so roundness can be tuned (see
+   `--font-sans` below). Optical size follows the font size on its own. The package's own CSS
+   also declares nine obliques (~470 kB); the app sets no italic text, so they are left out.
+   `block`, not `swap`: the file loads from the extension's disk in a few ms, and swap would
+   paint one frame in the system font, then reflow. */
+@font-face {
+  font-family: "Allo";
+  src: url("allo-font/fonts/webfonts/AlloVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
 /* `dark` class on <html>, set from the theme setting (System / Light / Dark) by useSettings. */
 @custom-variant dark (&:where(.dark, .dark *));
 /* Reduced transparency: pair every translucent surface (`bg-raised/90`, glass buttons)
@@ -107,12 +120,28 @@
   --drop-shadow-lift: var(--ds-lift);
 }
 
-/* Small type: sizes below the default scale for counts, hints and badges. Small text
-   reads better with a touch of positive tracking (large headings use tracking-tight). */
+/* Type: Allo everywhere on extension pages, so `font-sans` matches the body.
+   Roundness 100 (Allo's default is 50) matches the icons' soft, chunky corners. It applies
+   through `font-variation-settings`, which replaces every axis an element sets, so set
+   roundness here only; weight and optical size have their own CSS properties. */
 @theme {
-  --text-2xs: 11px;
+  --font-sans: "Allo", ui-sans-serif, system-ui, sans-serif;
+  --font-sans--font-variation-settings: "ROND" 100;
+}
+
+/* Type scale. Every size is in rem, so all text follows the browser's font size setting
+   together (fixed px would leave some text behind). At the default 16px:
+   3xs 11px badges · 2xs 12px counts, hints · xs 13px secondary text, labels, sidebar ·
+   sm 14px titles, controls. Nothing smaller than 11px: Allo's variable font has no
+   hinting, so it softens at small sizes on standard-density Windows screens.
+   Small text reads better with a touch of positive tracking (large headings use
+   tracking-tight). */
+@theme {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: calc(1.125 / 0.8125);
+  --text-2xs: 0.75rem;
   --text-2xs--letter-spacing: 0.01em;
-  --text-3xs: 10px;
+  --text-3xs: 0.6875rem;
   --text-3xs--letter-spacing: 0.015em;
 }
 
@@ -162,6 +191,19 @@
   }
 }
 
+/* Unlayered on purpose: Chrome injects its own `body { font-family: …; font-size: 75% }`
+   into extension pages, and an unlayered author rule beats anything inside `@layer base`.
+   The explicit size gives text without a size class the same 13px in every browser
+   (Firefox injects nothing, so it would be 16px there).
+   No contextual alternates: Allo's `calt` rewrites what was typed ("->" becomes "→"), and
+   most text here is saved content that must read as written. Our own copy writes "→". */
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-variation-settings: var(--font-sans--font-variation-settings);
+  font-variant-ligatures: no-contextual;
+}
+
 @layer base {
   html,
   body,
@@ -171,7 +213,6 @@
 
   body {
     @apply bg-canvas text-ink antialiased;
-    font-family: ui-sans-serif, system-ui, sans-serif;
   }
 
   /* One focus style everywhere: an ink outline that follows the element's radius. */
@@ -253,7 +294,8 @@
     position: absolute;
     inset: 0;
     background: var(--on-ink);
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 8.5 2.5 2.5L12 5.5'/%3E%3C/svg%3E")
+    /* The icon set's `check` (lib/icons.ts); lib/icons.test.ts keeps it in sync. */
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='m9.49 15.93-3.96-3.96q-.05-.05-.11-.09-.06-.04-.13-.07-.07-.03-.14-.05-.08-.01-.15-.01-.07 0-.15.01-.07.02-.14.05-.07.03-.13.07-.06.04-.11.09-.11.11-.16.24-.06.14-.06.29 0 .15.06.29 .05.13.16.24l4.5 4.5q.05.05.11.09 .06.04.13.07 .07.03.14.05 .08.01.15.01 .07 0 .15-.01 .07-.02.14-.05 .07-.03.13-.07 .06-.04.11-.09 .01-.01.01-.01l9.5-10q.05-.06.09-.12 .04-.06.07-.13 .03-.07.04-.14 .01-.08.01-.15 0-.07-.02-.15-.01-.07-.04-.13-.03-.07-.08-.13-.04-.06-.09-.11-.11-.11-.25-.16-.14-.05-.29-.05-.15 0-.28.06-.14.07-.24.17l-8.97 9.45z'/%3E%3C/svg%3E")
       center / 100% no-repeat;
   }
 
@@ -261,7 +303,8 @@
   .select {
     appearance: none;
     padding-right: 1.75rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238a8a91' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+    /* The icon set's `chevronDown` (lib/icons.ts); lib/icons.test.ts keeps it in sync. */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%238a8a91'%3E%3Cpath d='m12 13.94-4.47-4.47q-.05-.05-.11-.09-.06-.04-.13-.07-.07-.03-.14-.05-.08-.01-.15-.01-.07 0-.15.01-.07.02-.14.05-.07.03-.13.07-.06.04-.11.09-.11.11-.16.24-.06.14-.06.29 0 .15.06.29 .05.13.16.24l5 5q.05.05.11.09 .06.04.13.07 .07.03.14.05 .08.01.15.01 .07 0 .15-.01 .07-.02.14-.05 .07-.03.13-.07 .06-.04.11-.09l5-5q.11-.11.16-.24 .06-.14.06-.29 0-.15-.06-.29-.05-.13-.16-.24-.05-.05-.11-.09-.06-.04-.13-.07-.07-.03-.14-.05-.08-.01-.15-.01-.07 0-.15.01-.07.02-.14.05-.07.03-.13.07-.06.04-.11.09l-4.47 4.47z'/%3E%3C/svg%3E");
     background-position: right 0.5rem center;
     background-size: 1rem;
     background-repeat: no-repeat;

@@ -68,8 +68,21 @@ export function fieldValue(item: SavedItem, field: RuleField): string {
   }
 }
 
-export function matchesCondition(item: SavedItem, { field, operator, value }: RuleCondition) {
-  const actual = fieldValue(item, field);
+/**
+ * Other names a `type` rule may use for a type. Users see `quote` as "Text", so a rule
+ * can say either; rules saved before the rename keep working.
+ */
+const TYPE_ALIASES: Partial<Record<SavedItem["type"], string>> = { quote: "text" };
+
+export function matchesCondition(item: SavedItem, condition: RuleCondition): boolean {
+  const alias = condition.field === "type" ? TYPE_ALIASES[item.type] : undefined;
+  return (
+    matchesValue(fieldValue(item, condition.field), condition) ||
+    (alias !== undefined && matchesValue(alias, condition))
+  );
+}
+
+function matchesValue(actual: string, { operator, value }: RuleCondition): boolean {
   if (operator === "regex") {
     const re = compileRegex(value);
     return re ? re.test(actual.slice(0, MAX_REGEX_INPUT)) : false;

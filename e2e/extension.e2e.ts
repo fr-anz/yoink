@@ -237,7 +237,7 @@ describe("floating dock capture", () => {
     });
   });
 
-  test("selected text → Quote", async () => {
+  test("selected text → Text", async () => {
     await page.evaluate(() => {
       const range = document.createRange();
       range.selectNodeContents(document.getElementById("quote")!);
@@ -245,7 +245,7 @@ describe("floating dock capture", () => {
       getSelection()!.addRange(range);
     });
     await dragToDock(page.locator("#quote"));
-    await toast("Saved to Quotes");
+    await toast("Saved to Text");
     const quote = (await vault()).items.find((i) => i.type === "quote");
     expect(quote?.quoteMeta?.text).toBe("The quick brown fox jumps over the lazy dog.");
     await page.evaluate(() => getSelection()!.removeAllRanges());
@@ -495,7 +495,8 @@ describe("dashboard, categories and rules", () => {
         : settledGaps(tries - 1);
     };
     const checkAfterSort = async (order: string) => {
-      await dash.getByLabel("Sort").selectOption(order);
+      await dash.getByRole("button", { name: /^Sort:/ }).click();
+      await dash.getByRole("menuitemradio", { name: new RegExp(`^${order}`, "i") }).click();
       const gaps = await settledGaps();
       expect({ order, gaps }).toEqual({ order, gaps: gaps.map(() => 14) });
     };
@@ -602,6 +603,42 @@ describe("dashboard, categories and rules", () => {
     await red.dragTo(row("Design Inspo"));
     await dash.getByText("Moved to Design Inspo").waitFor();
     expect(await redCollections()).toEqual([categoryId]);
+  });
+
+  test("the Collections page searches folder names", async () => {
+    await nav(/^Collections/).click();
+    await dash.getByRole("heading", { name: "Collections" }).waitFor();
+    const names = () =>
+      dash.getByRole("main").locator("button span.font-semibold").allTextContents();
+    const search = dash.getByRole("searchbox", { name: "Search collections" });
+    // `/` focuses it, as it does the library search.
+    await dash.keyboard.press("/");
+    expect(await search.evaluate((el) => el === document.activeElement)).toBe(true);
+    await dash.keyboard.type("READ");
+    await dash
+      .getByRole("main")
+      .getByRole("button", { name: /Design Inspo/ })
+      .waitFor({
+        state: "detached",
+      });
+    expect(await names()).toEqual(["Reading"]);
+    await dash.screenshot({ path: `${ARTIFACTS}/collections-search.png` });
+    expect(await dash.getByRole("button", { name: "New collection" }).count()).toBe(0);
+
+    // No match offers the same words as an item search.
+    await search.fill("playwright");
+    await dash.getByText("No collection names match “playwright”.").waitFor();
+    await dash.getByRole("button", { name: "Search items instead" }).click();
+    const library = dash.getByRole("searchbox", { name: "Search library" });
+    await library.waitFor();
+    expect(await library.inputValue()).toBe("playwright");
+    await library.fill("");
+
+    // Leaving the page clears it.
+    await nav(/^Collections/).click();
+    await dash.getByRole("heading", { name: "Collections" }).waitFor();
+    expect(await search.inputValue()).toBe("");
+    expect(await names()).toEqual(["Inbox", "Reading", "Design Inspo"]);
   });
 
   test("side panel: the collection is a picker like Show", async () => {
@@ -811,7 +848,7 @@ describe("dashboard, categories and rules", () => {
     // The capture from the previous test is indexed incrementally (matched via its URL).
     await dash.getByRole("article", { name: "Red square" }).waitFor({ state: "detached" });
     expect(await dash.locator("main article").count()).toBeGreaterThanOrEqual(1);
-    expect(await dash.getByLabel("Sort").inputValue()).toBe("relevance");
+    await dash.getByRole("status", { name: "Sort: Relevance" }).waitFor();
 
     await pickType(dash, "Posts");
     await dash.getByText("No items match “playwright” in this view.").waitFor();
@@ -993,17 +1030,17 @@ describe("settings, theme and backup", () => {
     const quotes = async () => {
       await library.getByRole("button", { name: /^Show: / }).click();
       const menu = library.getByRole("menu", { name: "Show" });
-      const n = await menu.getByRole("menuitemradio", { name: /^Quotes/ }).count();
+      const n = await menu.getByRole("menuitemradio", { name: /^Text/ }).count();
       await library.keyboard.press("Escape");
       await menu.waitFor({ state: "detached" });
       return n;
     };
     expect(await quotes()).toBe(1);
-    await settings.getByRole("checkbox", { name: "Quotes" }).uncheck();
+    await settings.getByRole("checkbox", { name: "Text" }).uncheck();
     expect((await getStoredSettings()).hiddenTypes).toEqual(["quote"]);
     await library.reload();
     expect(await quotes()).toBe(0);
-    await settings.getByRole("checkbox", { name: "Quotes" }).check();
+    await settings.getByRole("checkbox", { name: "Text" }).check();
     await library.close();
   });
 
@@ -1142,7 +1179,7 @@ describe("release hardening", () => {
         );
         return visit(rest);
       };
-      await visit(["Images", "Posts", "Links", "Videos", "Quotes"]);
+      await visit(["Images", "Posts", "Links", "Videos", "Text"]);
     } finally {
       await ctx.setOffline(false);
       await dash.close();

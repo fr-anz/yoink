@@ -21,7 +21,7 @@ export type IconName = keyof typeof DOCK_ICONS;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-/** Build an icon from the shared set (24×24 grid, round strokes in the text colour). */
+/** Build an icon from the shared set (24×24 grid, one path filled in the text colour). */
 export function icon(
   doc: Document,
   name: IconName,
@@ -37,10 +37,8 @@ export function icon(
   };
   if (className) attrs.class = className;
   for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, v);
-  for (const [tag, nodeAttrs] of CORE_ICONS[DOCK_ICONS[name]]) {
-    const child = doc.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(nodeAttrs)) child.setAttribute(k, v);
-    svg.append(child);
-  }
+  const path = doc.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", CORE_ICONS[DOCK_ICONS[name]]);
+  svg.append(path);
   return svg;
 }

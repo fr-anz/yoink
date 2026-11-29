@@ -14,7 +14,7 @@ export function QuoteCard({ item, ctx }: { item: SavedItem; ctx: CardContext }) 
     >
       <blockquote
         dir="auto"
-        className="relative line-clamp-[10] font-serif text-[15px] leading-relaxed text-neutral-800 wrap-anywhere dark:text-neutral-100"
+        className="relative line-clamp-[10] text-[0.9375rem] leading-relaxed text-neutral-800 wrap-anywhere dark:text-neutral-100"
       >
         {item.quoteMeta?.text ?? item.title}
       </blockquote>

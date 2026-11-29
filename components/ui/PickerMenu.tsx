@@ -6,7 +6,8 @@ import { menuItem, popover } from "./styles";
 export interface PickerOption<K extends string> {
   key: K;
   label: string;
-  icon: ReactNode;
+  /** Leave out on every option for a plain list (Sort). */
+  icon?: ReactNode;
   /** Shown when above zero; an option with nothing in it is dimmed. */
   count?: number;
 }
@@ -15,7 +16,7 @@ export interface PickerOption<K extends string> {
  * A single-choice dropdown: the trigger names the current pick, the menu lists
  * every option with a check on the picked one. Picking closes the menu and returns
  * focus to the trigger; arrow keys move through options, Escape or a click outside
- * closes it. Used by Show (types) and the Side Panel's collection picker.
+ * closes it. Used by Show (types), Sort and the Side Panel's collection picker.
  */
 export function PickerMenu<K extends string>({
   label,
@@ -121,12 +122,14 @@ export function PickerMenu<K extends string>({
                 }}
                 className={`${menuItem} ${on ? "font-medium" : o.count === 0 ? "text-ink-3" : ""}`}
               >
-                <span
-                  aria-hidden
-                  className={`flex w-5 shrink-0 justify-center ${on ? "text-ink" : "text-ink-3"}`}
-                >
-                  {o.icon}
-                </span>
+                {o.icon !== undefined && (
+                  <span
+                    aria-hidden
+                    className={`flex w-5 shrink-0 justify-center ${on ? "text-ink" : "text-ink-3"}`}
+                  >
+                    {o.icon}
+                  </span>
+                )}
                 <span dir="auto" className="min-w-0 flex-1 truncate">
                   {o.label}
                 </span>
@@ -136,7 +139,7 @@ export function PickerMenu<K extends string>({
                   </span>
                 )}
                 <span className="flex w-3.5 shrink-0 justify-center text-ink">
-                  {on && <Check size={14} strokeWidth={2.5} aria-hidden className="animate-pop" />}
+                  {on && <Check size={14} aria-hidden className="animate-pop" />}
                 </span>
               </button>
             );

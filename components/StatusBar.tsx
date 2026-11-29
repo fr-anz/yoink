@@ -32,7 +32,7 @@ export function StatusBar({
       role="status"
       aria-live="polite"
       data-leaving={leaving || undefined}
-      className={`flex items-center gap-2.5 rounded-2xl bg-raised py-1.5 pr-1.5 pl-3 text-[13px] text-ink shadow-float transition-[opacity,translate] duration-400 ease-[ease] starting:translate-y-2.5 starting:opacity-0 ${leavingStyle} ${className}`}
+      className={`flex items-center gap-2.5 rounded-2xl bg-raised py-1.5 pr-1.5 pl-3 text-xs text-ink shadow-float transition-[opacity,translate] duration-400 ease-[ease] starting:translate-y-2.5 starting:opacity-0 ${leavingStyle} ${className}`}
     >
       <span className="shrink-0">{TONE_ICONS[status.tone]}</span>
       <span className="min-w-0 flex-1 py-1">{status.text}</span>

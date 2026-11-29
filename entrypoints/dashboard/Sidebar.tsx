@@ -59,7 +59,7 @@ function NavRow({
       aria-current={active ? "page" : undefined}
       data-active={active}
       onClick={onClick}
-      className={`group relative flex h-8 w-full items-center gap-2.5 rounded-[10px] px-2 text-left text-[13px] transition-colors duration-150 ${
+      className={`group relative flex h-8 w-full items-center gap-2.5 rounded-[10px] px-2 text-left text-xs transition-colors duration-150 ${
         active ? "font-medium text-ink" : "text-ink-2 hover:bg-tray hover:text-ink"
       }`}
     >

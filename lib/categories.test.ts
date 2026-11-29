@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 
-import { canPin, syncDockCategories } from "./categories";
+import { canPin, matchesCollectionName, syncDockCategories } from "./categories";
 import {
   addCategory,
   applyRulesToExisting,
@@ -120,4 +120,12 @@ test("setCategoryOnItems adds and removes without duplicates", async () => {
   expect((await vault.items.get("2"))?.categoryIds).toEqual(["c"]);
   expect(await setCategoryOnItems(vault, ["1", "2"], "c", { remove: true })).toBe(2);
   expect((await vault.items.get("1"))?.categoryIds).toEqual([]);
+});
+
+test("collection search ignores case, accents and word order", () => {
+  expect(matchesCollectionName("Café Reading", "cafe")).toBe(true);
+  expect(matchesCollectionName("Café Reading", "READ caf")).toBe(true);
+  expect(matchesCollectionName("Design Inspo", "  ")).toBe(true);
+  expect(matchesCollectionName("Design Inspo", "recipes")).toBe(false);
+  expect(matchesCollectionName("Design Inspo", "design recipes")).toBe(false);
 });

@@ -31,3 +31,13 @@ export function canPin(categories: readonly UserCategory[], editingId?: string):
     categories.filter((c) => c.pinnedToDropDock && c.id !== editingId).length < MAX_DOCK_CATEGORIES
   );
 }
+
+/** Lower case without accents, so "cafe" finds "Café". */
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+
+/** Collections search: every word of the query appears somewhere in the name. */
+export function matchesCollectionName(name: string, query: string): boolean {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const target = fold(name);
+  return words.every((w) => target.includes(w));
+}
