@@ -7,14 +7,17 @@ const isEditable = (target: EventTarget | null) =>
   target instanceof Element &&
   Boolean(target.closest("input, textarea, select, [contenteditable]"));
 
-/** Library search box. `/` focuses it from anywhere on the page; Escape clears it. */
+/** Search box. `/` focuses it from anywhere on the page; Escape clears it. */
 export function SearchInput({
   value,
   onChange,
+  label = "Search library",
   className = "",
 }: {
   value: string;
   onChange: (value: string) => void;
+  /** Accessible name: what the box searches. */
+  label?: string;
   className?: string;
 }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -50,7 +53,7 @@ export function SearchInput({
           onChange("");
         }}
         placeholder="Search"
-        aria-label="Search library"
+        aria-label={label}
         aria-keyshortcuts="/"
         spellCheck={false}
         className={`${field()} w-full pr-8 pl-9 [&::-webkit-search-cancel-button]:hidden`}

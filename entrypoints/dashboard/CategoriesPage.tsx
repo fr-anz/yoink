@@ -1,10 +1,12 @@
-import { Plus } from "../../components/icons";
+import { Plus, SearchX } from "../../components/icons";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 
 import { readDraggedItemIds } from "../../components/cards/CardActions";
 import { FolderTile } from "../../components/FolderTile";
+import { EmptyState } from "../../components/ui/EmptyState";
 import { morph, nameElement } from "../../components/ui/motion";
-import { syncDockCategories } from "../../lib/categories";
+import { button } from "../../components/ui/styles";
+import { matchesCollectionName, syncDockCategories } from "../../lib/categories";
 import { db, moveItemsToCategory, reorderCategories } from "../../lib/db";
 import type { Notice } from "../../lib/labels";
 import type { LibraryCounts, LibraryView } from "../../lib/library";
@@ -171,9 +173,12 @@ function Folder({
  * Every category as a folder, with Inbox first for what is not filed yet.
  * Folders are drop targets: drag cards onto one to move them there, or web content to save it there.
  * Drag a folder beside another to reorder (the dock uses this order).
+ * `query` narrows the folders by name; reordering still works among the ones shown.
  */
 export function CategoriesPage({
   categories,
+  query,
+  onSearchItems,
   counts,
   previews,
   onView,
@@ -182,6 +187,10 @@ export function CategoriesPage({
   notify,
 }: {
   categories: readonly UserCategory[];
+  /** Collections search (names); empty shows every folder. */
+  query: string;
+  /** Run the same words as an item search in the library. */
+  onSearchItems: (query: string) => void;
   counts: LibraryCounts;
   previews: ReadonlyMap<string, readonly string[]>;
   onView: (view: LibraryView) => void;
@@ -212,25 +221,46 @@ export function CategoriesPage({
     });
     return saved;
   };
+  const searching = query.trim() !== "";
+  const shown = searching
+    ? categories.filter((c) => matchesCollectionName(c.name, query))
+    : categories;
+  const showInbox = matchesCollectionName("Inbox", query);
+  if (searching && !shown.length && !showInbox) {
+    return (
+      <EmptyState icon={SearchX} title="No collections">
+        <p>No collection names match “{query.trim()}”.</p>
+        <button
+          type="button"
+          onClick={() => onSearchItems(query.trim())}
+          className={`${button("secondary", "sm")} mt-2`}
+        >
+          Search items instead
+        </button>
+      </EmptyState>
+    );
+  }
   return (
     <div
       ref={grid}
       className="grid grid-cols-[repeat(auto-fill,minmax(184px,1fr))] gap-x-4 gap-y-6 px-5 pt-2 pb-10"
     >
-      <Folder
-        name="Inbox"
-        meta={inbox ? "Not filed yet" : "Everything is filed"}
-        count={inbox}
-        thumbs={previews.get("inbox") ?? []}
-        icon="📥"
-        color="#8e8e93"
-        onOpen={() => onView({ kind: "smart", id: "inbox" })}
-        onDrop={(e) => {
-          // Inbox takes new captures only; saved items keep their categories.
-          if (!readDraggedItemIds(e.dataTransfer).length) onCaptureInto(e);
-        }}
-      />
-      {categories.map((c, i) => (
+      {showInbox && (
+        <Folder
+          name="Inbox"
+          meta={inbox ? "Not filed yet" : "Everything is filed"}
+          count={inbox}
+          thumbs={previews.get("inbox") ?? []}
+          icon="📥"
+          color="#8e8e93"
+          onOpen={() => onView({ kind: "smart", id: "inbox" })}
+          onDrop={(e) => {
+            // Inbox takes new captures only; saved items keep their categories.
+            if (!readDraggedItemIds(e.dataTransfer).length) onCaptureInto(e);
+          }}
+        />
+      )}
+      {shown.map((c, i) => (
         <Folder
           key={c.id}
           enterDelay={arriving ? staggerMs(i + 1) : undefined}
@@ -247,16 +277,20 @@ export function CategoriesPage({
           onReorder={(movedId, side) => void move(movedId, c.id, side)}
         />
       ))}
-      <button
-        type="button"
-        onClick={onNewCategory}
-        className="group flex flex-col items-center gap-3 rounded-3xl p-2 text-center"
-      >
-        <span className="flex aspect-[6/5] w-full items-center justify-center rounded-[18px] border-2 border-dashed border-tray-strong text-ink-3 transition-colors group-hover:border-ink-3 group-hover:bg-tray group-hover:text-ink">
-          <Plus size={22} />
-        </span>
-        <span className="text-sm font-medium text-ink-2 group-hover:text-ink">New collection</span>
-      </button>
+      {!searching && (
+        <button
+          type="button"
+          onClick={onNewCategory}
+          className="group flex flex-col items-center gap-3 rounded-3xl p-2 text-center"
+        >
+          <span className="flex aspect-[6/5] w-full items-center justify-center rounded-[18px] border-2 border-dashed border-tray-strong text-ink-3 transition-colors group-hover:border-ink-3 group-hover:bg-tray group-hover:text-ink">
+            <Plus size={22} />
+          </span>
+          <span className="text-sm font-medium text-ink-2 group-hover:text-ink">
+            New collection
+          </span>
+        </button>
+      )}
     </div>
   );
 }

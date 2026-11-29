@@ -605,6 +605,42 @@ describe("dashboard, categories and rules", () => {
     expect(await redCollections()).toEqual([categoryId]);
   });
 
+  test("the Collections page searches folder names", async () => {
+    await nav(/^Collections/).click();
+    await dash.getByRole("heading", { name: "Collections" }).waitFor();
+    const names = () =>
+      dash.getByRole("main").locator("button span.font-semibold").allTextContents();
+    const search = dash.getByRole("searchbox", { name: "Search collections" });
+    // `/` focuses it, as it does the library search.
+    await dash.keyboard.press("/");
+    expect(await search.evaluate((el) => el === document.activeElement)).toBe(true);
+    await dash.keyboard.type("READ");
+    await dash
+      .getByRole("main")
+      .getByRole("button", { name: /Design Inspo/ })
+      .waitFor({
+        state: "detached",
+      });
+    expect(await names()).toEqual(["Reading"]);
+    await dash.screenshot({ path: `${ARTIFACTS}/collections-search.png` });
+    expect(await dash.getByRole("button", { name: "New collection" }).count()).toBe(0);
+
+    // No match offers the same words as an item search.
+    await search.fill("playwright");
+    await dash.getByText("No collection names match “playwright”.").waitFor();
+    await dash.getByRole("button", { name: "Search items instead" }).click();
+    const library = dash.getByRole("searchbox", { name: "Search library" });
+    await library.waitFor();
+    expect(await library.inputValue()).toBe("playwright");
+    await library.fill("");
+
+    // Leaving the page clears it.
+    await nav(/^Collections/).click();
+    await dash.getByRole("heading", { name: "Collections" }).waitFor();
+    expect(await search.inputValue()).toBe("");
+    expect(await names()).toEqual(["Inbox", "Reading", "Design Inspo"]);
+  });
+
   test("side panel: the collection is a picker like Show", async () => {
     const panel = await ctx.newPage();
     await panel.setViewportSize({ width: 380, height: 900 });
