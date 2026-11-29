@@ -338,7 +338,7 @@ function Media({ item, rise }: { item: SavedItem; rise: boolean }) {
     return (
       <blockquote
         dir="auto"
-        className={`max-h-full max-w-2xl overflow-y-auto ${enter} p-10 font-serif text-2xl leading-relaxed whitespace-pre-line text-white/90 wrap-anywhere`}
+        className={`max-h-full max-w-2xl overflow-y-auto ${enter} p-10 text-2xl leading-relaxed whitespace-pre-line text-white/90 wrap-anywhere`}
       >
         {item.quoteMeta?.text}
       </blockquote>
