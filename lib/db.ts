@@ -5,6 +5,7 @@ import { isActive } from "./library";
 import { sha256Hex } from "./media/hash";
 import { matchesRules } from "./rules/engine";
 import { SearchIndex, type SearchSnapshot } from "./search";
+import { storageUsage } from "./usage";
 import type {
   AutoFilterRuleGroup,
   ItemType,
@@ -442,20 +443,13 @@ export async function clearVault(vault: VaultDB): Promise<void> {
   );
 }
 
-/** Item and media totals for the Settings storage panel. */
+/** Storage used by each item type (and by Trash), for the Settings storage panel. */
 export async function vaultStats(vault: VaultDB) {
-  let mediaBytes = 0;
-  let mediaCount = 0;
+  const blobSizes = new Map<string, number>();
   await vault.blobs.each((b) => {
-    mediaBytes += b.sizeBytes;
-    mediaCount++;
+    blobSizes.set(b.hash, b.sizeBytes);
   });
-  return {
-    items: await vault.items.count(),
-    categories: await vault.categories.count(),
-    mediaCount,
-    mediaBytes,
-  };
+  return storageUsage(await vault.items.toArray(), blobSizes);
 }
 
 /** Ask the browser not to evict the vault under storage pressure. */

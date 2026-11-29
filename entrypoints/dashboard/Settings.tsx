@@ -10,6 +10,7 @@ import {
   Trash2,
   Upload,
   X,
+  type IconComponent,
 } from "../../components/icons";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
@@ -28,6 +29,7 @@ import { syncDockCategories } from "../../lib/categories";
 import { clearVault, db, vaultStats } from "../../lib/db";
 import { TYPE_LABELS, type Notice } from "../../lib/labels";
 import { DEFAULT_SETTINGS, getSettings, normalizeHost, updateSettings } from "../../lib/settings";
+import { usedBytes, type StorageUsage } from "../../lib/usage";
 import { ITEM_TYPES, type AppSettings } from "../../types/vault";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -159,9 +161,59 @@ function ProgressBar({ progress }: { progress: BackupProgress | null }) {
 
 const btn = button("secondary", "md");
 
+interface UsageRow {
+  key: string;
+  label: string;
+  Icon: IconComponent;
+  bytes: number;
+  count?: number;
+}
+
+/**
+ * What the used space holds: one row per item type (largest first), then Trash
+ * (what emptying it frees). Bars are shares of the total used.
+ */
+function UsageBreakdown({ usage }: { usage: StorageUsage }) {
+  const types: UsageRow[] = ITEM_TYPES.flatMap((t) => {
+    const share = usage.byType[t];
+    return share ? [{ key: t, label: TYPE_LABELS[t], Icon: TYPE_ICONS[t], ...share }] : [];
+  }).toSorted((a, b) => b.bytes - a.bytes);
+  const rows: UsageRow[] = [...types];
+  if (usage.trash.count)
+    rows.push({ key: "trash", label: "In Trash", Icon: Trash2, ...usage.trash });
+  if (!rows.length) return null;
+  const scale = usedBytes(usage) || 1;
+
+  return (
+    <ul aria-label="Storage by type" className="@container mt-1 flex flex-col gap-2">
+      {rows.map(({ key, label, Icon, bytes, count }) => (
+        <li
+          key={key}
+          className="grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 text-xs @sm:grid-cols-[1rem_minmax(0,9rem)_minmax(3rem,1fr)_4.5rem_4rem]"
+        >
+          <Icon size={14} className="text-ink-3" />
+          <span className="truncate text-ink-2">{label}</span>
+          <span
+            aria-hidden
+            className="hidden h-1.5 overflow-hidden rounded-full bg-tray shadow-inset @sm:block"
+          >
+            <span
+              className="block h-full min-w-0.5 rounded-full bg-ink"
+              style={{ width: `${(bytes / scale) * 100}%` }}
+            />
+          </span>
+          <span className="hidden text-right text-ink-3 tabular-nums @sm:block">
+            {count === undefined ? "" : plural(count, "item")}
+          </span>
+          <span className="text-right font-medium tabular-nums">{formatBytes(bytes)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
   const stats = useLiveQuery(() => vaultStats(db), []);
-  const [estimate, setEstimate] = useState<StorageEstimate>();
   const [persisted, setPersisted] = useState<boolean>();
   const [busy, setBusy] = useState<"export" | "import" | "clear" | null>(null);
   const [progress, setProgress] = useState<BackupProgress | null>(null);
@@ -169,12 +221,11 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
   const [confirmText, setConfirmText] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const refreshEstimate = () => {
-    void navigator.storage?.estimate?.().then(setEstimate);
+  const refreshPersisted = () => {
     void navigator.storage?.persisted?.().then(setPersisted);
   };
   // On open, then after every import / export / clear (see `run`).
-  useEffect(refreshEstimate, []);
+  useEffect(refreshPersisted, []);
 
   const run = async (kind: "export" | "import" | "clear", task: () => Promise<void>) => {
     setBusy(kind);
@@ -188,7 +239,7 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
     } finally {
       setBusy(null);
       setProgress(null);
-      refreshEstimate();
+      refreshPersisted();
     }
   };
 
@@ -227,8 +278,7 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
       notify({ text: "All local data deleted", tone: "info" });
     });
 
-  const usage = estimate?.usage ?? 0;
-  const quota = estimate?.quota ?? 0;
+  const used = stats ? usedBytes(stats) : 0;
 
   return (
     <>
@@ -236,32 +286,17 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
         <div className="flex items-center gap-2 text-sm">
           <HardDrive size={15} className="text-ink-3" />
           <span>
-            <span className="font-medium">{formatBytes(usage)}</span> used
-            {quota ? <span className="text-ink-3"> of {formatBytes(quota)} available</span> : null}
+            <span className="font-medium">{stats ? formatBytes(used) : "…"}</span> used
           </span>
         </div>
-        <div
-          role="meter"
-          aria-label="Storage used"
-          aria-valuemin={0}
-          aria-valuemax={quota || 1}
-          aria-valuenow={usage}
-          className="h-2 w-full overflow-hidden rounded-full bg-tray shadow-inset"
-        >
-          <div
-            className="h-full rounded-full bg-ink"
-            style={{ width: `${quota ? Math.max(1, Math.min(100, (usage / quota) * 100)) : 0}%` }}
-          />
-        </div>
-        <p className="text-xs text-ink-3">
-          {stats
-            ? `${plural(stats.items, "item")} · ${plural(stats.categories, "collection")} · ${plural(stats.mediaCount, "media file")} (${formatBytes(stats.mediaBytes)})`
-            : "Counting…"}
-          {persisted !== undefined &&
-            (persisted
-              ? " · Protected from automatic eviction"
-              : " · The browser may evict data under storage pressure")}
-        </p>
+        {persisted !== undefined && (
+          <p className="text-xs text-ink-3">
+            {persisted
+              ? "Protected from automatic eviction."
+              : "The browser may evict data under storage pressure."}
+          </p>
+        )}
+        {stats && <UsageBreakdown usage={stats} />}
       </div>
 
       <Row
