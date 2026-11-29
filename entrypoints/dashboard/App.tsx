@@ -102,7 +102,7 @@ function emptyMessage(view: LibraryView, shown?: ItemType): { title: string; bod
 function PageHeader({ icon, title, count }: { icon: ReactNode; title: string; count?: number }) {
   return (
     <header className="flex items-center gap-2.5 px-5 pt-4 pb-3">
-      <h2 className="flex items-center gap-2.5 text-[17px] font-semibold tracking-tight">
+      <h2 className="flex items-center gap-2.5 text-[1.0625rem] font-semibold tracking-tight">
         <span className="text-ink-3">{icon}</span>
         {title}
       </h2>

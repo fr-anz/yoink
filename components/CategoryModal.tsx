@@ -232,7 +232,7 @@ export function CategoryModal({
                   Icon
                   <input
                     className={`${field()} text-center`}
-                    style={{ fontSize: 18 }}
+                    style={{ fontSize: "1.125rem" }}
                     value={icon}
                     maxLength={8}
                     onChange={(e) => setIcon(e.target.value)}

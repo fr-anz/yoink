@@ -312,8 +312,10 @@ function StorageAndData({
         <div className="flex items-center gap-2 text-sm">
           <HardDrive size={15} className="text-ink-3" />
           <span>
-            <span className="font-medium">{stats ? formatBytes(used) : "…"}</span> used
-            {limit ? <span className="text-ink-3"> of {formatBytes(limit)} limit</span> : null}
+            <span className="font-medium tabular-nums">{stats ? formatBytes(used) : "…"}</span> used
+            {limit ? (
+              <span className="text-ink-3 tabular-nums"> of {formatBytes(limit)} limit</span>
+            ) : null}
           </span>
         </div>
         {share !== undefined && (

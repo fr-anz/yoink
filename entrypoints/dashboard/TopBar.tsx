@@ -60,7 +60,7 @@ export function TopBar({
       }`}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h2 className="flex min-w-0 items-center gap-2.5 text-[17px] font-semibold tracking-tight">
+        <h2 className="flex min-w-0 items-center gap-2.5 text-[1.0625rem] font-semibold tracking-tight">
           {title}
         </h2>
         {!!count && (

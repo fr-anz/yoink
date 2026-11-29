@@ -70,7 +70,7 @@ export function Segmented<T extends string>({
             onClick={() => onChange(v)}
             className={`relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[9px] font-medium whitespace-nowrap transition-colors duration-150 ${
               size === "md"
-                ? `h-8 text-[13px] ${iconOnly ? "w-8" : "px-3.5"}`
+                ? `h-8 text-xs ${iconOnly ? "w-8" : "px-3.5"}`
                 : `h-7 text-xs ${iconOnly ? "w-7" : "px-2.5"}`
             } ${active ? "text-ink" : "text-ink-2 hover:text-ink"}`}
           >
