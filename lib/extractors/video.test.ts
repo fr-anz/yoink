@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Window } from "happy-dom";
 
-import { extractVideo, parseTimestamp, videoDragUrl, videoInfoFromUrl } from "./video";
+import { extractVideo, parseTimestamp, previewLink, videoDragUrl, videoInfoFromUrl } from "./video";
 
 test("parseTimestamp handles seconds, h/m/s and clock formats", () => {
   expect(parseTimestamp("90")).toBe(90);
@@ -58,6 +58,20 @@ test("videoDragUrl: a hover preview saves the video its link points to", () => {
     `<ytd-video-preview><a href="/watch?v=nYxC9j1Bnrw&pp=x"><div><video></video></div></a></ytd-video-preview>`,
   );
   expect(videoDragUrl(video, doc)).toBe("https://www.youtube.com/watch?v=nYxC9j1Bnrw&pp=x");
+});
+
+test("previewLink finds the video link around a preview, not around other videos", () => {
+  const preview = dom(
+    "https://www.youtube.com/",
+    `<a href="/watch?v=nYxC9j1Bnrw"><video></video></a>`,
+  );
+  expect(previewLink(preview.video, preview.doc)?.href).toBe(
+    "https://www.youtube.com/watch?v=nYxC9j1Bnrw",
+  );
+  const promo = dom("https://www.youtube.com/", `<a href="/premium"><video></video></a>`);
+  expect(previewLink(promo.video, promo.doc)).toBeUndefined();
+  const player = dom("https://www.youtube.com/watch?v=nYxC9j1Bnrw", `<video></video>`);
+  expect(previewLink(player.video, player.doc)).toBeUndefined();
 });
 
 test("videoDragUrl: a hover preview drops the preview's playback time from its link", () => {

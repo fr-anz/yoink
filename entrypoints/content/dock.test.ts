@@ -7,8 +7,8 @@ import { DEFAULT_SETTINGS, updateSettings } from "../../lib/settings";
 
 beforeEach(() => fakeBrowser.reset());
 
-function mount() {
-  const win = new Window({ url: "https://example.com/page" });
+function mount(url = "https://example.com/page") {
+  const win = new Window({ url });
   const doc = win.document as unknown as Document;
   const host = doc.createElement("div");
   const container = doc.createElement("div");
@@ -16,7 +16,7 @@ function mount() {
   const dock = createDock(container, host, win as unknown as typeof window);
   const $ = <T extends Element = HTMLElement>(sel: string) => container.querySelector<T>(sel);
   const $$ = (sel: string) => [...container.querySelectorAll<HTMLElement>(sel)];
-  return { win, dock, container, $, $$ };
+  return { win, doc, dock, container, $, $$ };
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 10));
@@ -109,4 +109,37 @@ test("destroy removes the dock and stops reacting to settings", async () => {
   await updateSettings({ theme: "dark" });
   await tick();
   expect(container.children).toHaveLength(0);
+});
+
+test("hover previews let presses through so their link drags natively; players keep theirs", async () => {
+  const { win, doc, dock } = mount("https://www.youtube.com/");
+  await tick();
+  doc.body.insertAdjacentHTML(
+    "beforeend",
+    `<a href="/watch?v=nYxC9j1Bnrw"><div id="player"><video id="preview"></video></div></a>
+     <div id="movie_player"><video id="main"></video></div>
+     <a href="/watch?v=dQw4w9WgXcQ" draggable="false"><video id="locked"></video></a>`,
+  );
+  const hover = (id: string) => {
+    const video = doc.getElementById(id)!;
+    video.dispatchEvent(new win.PointerEvent("pointerover", { bubbles: true }) as unknown as Event);
+    return video.style.pointerEvents;
+  };
+  expect(hover("preview")).toBe("none");
+  expect(hover("main")).toBe("");
+  // Its link cannot drag: the press stays on the video for the pointer drag.
+  expect(hover("locked")).toBe("");
+
+  // Alt blocks native link drags: the preview takes presses again for the pointer drag.
+  const preview = doc.getElementById("preview")!;
+  const key = (type: string) => win.dispatchEvent(new win.KeyboardEvent(type, { key: "Alt" }));
+  key("keydown");
+  expect(preview.style.pointerEvents).toBe("");
+  key("keyup");
+  expect(preview.style.pointerEvents).toBe("none");
+  key("keydown");
+  win.dispatchEvent(new win.Event("blur"));
+  expect(preview.style.pointerEvents).toBe("none");
+  dock.destroy();
+  expect(doc.getElementById("preview")!.style.pointerEvents).toBe("");
 });
