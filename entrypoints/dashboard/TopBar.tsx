@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 
 import { SearchInput } from "../../components/SearchInput";
 import { ShowMenu } from "../../components/ShowMenu";
+import { PickerMenu } from "../../components/ui/PickerMenu";
 import { button } from "../../components/ui/styles";
 import { SORT_ORDERS, type SortOrder } from "../../lib/library";
 import type { ItemType } from "../../types/vault";
@@ -96,25 +97,36 @@ export function TopBar({
             counts={typeCounts}
             onChange={(t) => onTypes(t ? [t] : [])}
           />
-          <label
-            className="flex h-9 items-center gap-1 rounded-xl pl-2 text-xs text-ink-3 transition-colors hover:bg-tray"
-            title={searching ? "Search results are sorted by relevance" : undefined}
-          >
-            Sort
-            <select
-              value={searching ? "relevance" : sort}
-              disabled={searching}
-              onChange={(e) => onSort(e.target.value as SortOrder)}
-              className="select h-9 cursor-pointer bg-transparent pl-0.5 text-xs font-medium text-ink outline-none disabled:cursor-default disabled:text-ink-2"
+          {searching ? (
+            // Search ranks by relevance, so there is nothing to pick: a label, not a control.
+            <span
+              role="status"
+              aria-label="Sort: Relevance"
+              title="Search results are sorted by relevance"
+              className="flex h-9 shrink-0 items-center gap-1.5 px-2.5 text-xs font-medium text-ink-2"
             >
-              {searching && <option value="relevance">Relevance</option>}
-              {SORT_ORDERS.map((s) => (
-                <option key={s} value={s}>
-                  {SORT_LABELS[s]}
-                </option>
-              ))}
-            </select>
-          </label>
+              <span className="font-normal text-ink-3">Sort</span>
+              Relevance
+            </span>
+          ) : (
+            <PickerMenu
+              label="Sort"
+              options={SORT_ORDERS.map((s) => ({ key: s, label: SORT_LABELS[s] }))}
+              value={sort}
+              onChange={onSort}
+              triggerLabel={`Sort: ${SORT_LABELS[sort]}`}
+              menuWidth="w-40"
+              className="shrink-0"
+              triggerClassName={(open) =>
+                `flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition-[background-color,color,box-shadow] duration-150 ${
+                  open ? "bg-raised text-ink shadow-raised" : "text-ink hover:bg-tray"
+                }`
+              }
+            >
+              <span className="font-normal text-ink-3">Sort</span>
+              {SORT_LABELS[sort]}
+            </PickerMenu>
+          )}
         </div>
       </div>
     </header>

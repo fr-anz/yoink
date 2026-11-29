@@ -495,7 +495,8 @@ describe("dashboard, categories and rules", () => {
         : settledGaps(tries - 1);
     };
     const checkAfterSort = async (order: string) => {
-      await dash.getByLabel("Sort").selectOption(order);
+      await dash.getByRole("button", { name: /^Sort:/ }).click();
+      await dash.getByRole("menuitemradio", { name: new RegExp(`^${order}`, "i") }).click();
       const gaps = await settledGaps();
       expect({ order, gaps }).toEqual({ order, gaps: gaps.map(() => 14) });
     };
@@ -811,7 +812,7 @@ describe("dashboard, categories and rules", () => {
     // The capture from the previous test is indexed incrementally (matched via its URL).
     await dash.getByRole("article", { name: "Red square" }).waitFor({ state: "detached" });
     expect(await dash.locator("main article").count()).toBeGreaterThanOrEqual(1);
-    expect(await dash.getByLabel("Sort").inputValue()).toBe("relevance");
+    await dash.getByRole("status", { name: "Sort: Relevance" }).waitFor();
 
     await pickType(dash, "Posts");
     await dash.getByText("No items match “playwright” in this view.").waitFor();
