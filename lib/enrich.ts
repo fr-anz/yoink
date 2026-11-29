@@ -14,8 +14,8 @@ export interface EnrichDeps extends Pick<CaptureDeps, "vault" | "loadImage" | "m
 const ENRICHABLE = new Set<SavedItem["type"]>(["link", "video", "post"]);
 
 /**
- * Fill in what a URL-only save lacks: page title, description, preview
- * thumbnail and favicon (both stored locally as blobs). Runs after the item
+ * Fill in what a URL-only save lacks: page title, description, video
+ * channel, preview thumbnail and favicon (both stored locally as blobs). Runs after the item
  * is saved so capture never waits on the network, and is a no-op on any
  * failure. Newly known fields also re-run the auto-filter rules.
  * Returns `true` if the item changed.
@@ -53,6 +53,9 @@ export async function enrichItem(itemId: string, deps: EnrichDeps): Promise<bool
       patch.title = meta.title;
     }
     if (meta.description && !fresh.description) patch.description = meta.description;
+    if (meta.authorName && fresh.videoMeta && !fresh.videoMeta.channelName) {
+      patch.videoMeta = { ...fresh.videoMeta, channelName: meta.authorName };
+    }
     if (fresh.postMeta && !fresh.postMeta.bodyText && meta.description) {
       patch.postMeta = { ...fresh.postMeta, bodyText: meta.description };
     }

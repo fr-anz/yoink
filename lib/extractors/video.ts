@@ -49,8 +49,9 @@ export function videoInfoFromUrl(input: string | undefined): ExtractedVideo | un
 /**
  * URL to save when a `<video>` itself is dragged (YouTube's hover previews and
  * players are not natively draggable): the video link around it (hover
- * previews), else the page when it is a video page, at the current playback
- * time on YouTube. `undefined` for videos on other sites.
+ * previews, without the preview's playback time), else the page when it is a
+ * video page, at the current playback time on YouTube. `undefined` for videos
+ * on other sites.
  */
 export function videoDragUrl(
   video: Element,
@@ -58,7 +59,11 @@ export function videoDragUrl(
 ): string | undefined {
   const href = video.closest("a[href]")?.getAttribute("href");
   const link = parseHttpUrl(href ?? undefined, doc.location.href);
-  if (link && matchVideoPlatform(link)) return link.href;
+  if (link && matchVideoPlatform(link)) {
+    // YouTube writes the muted preview's position into the link (`&t=3s`): not a chosen time.
+    link.searchParams.delete("t");
+    return link.href;
+  }
   const page = parseHttpUrl(doc.location.href);
   const platform = page && matchVideoPlatform(page);
   if (!page || !platform) return undefined;

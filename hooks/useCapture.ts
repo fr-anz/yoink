@@ -47,7 +47,8 @@ export function useCapture({ pasteTarget = true } = {}) {
           payloads.map((p) => captureItem({ ...p, targetCategoryId }, deps)),
         );
         for (const r of results) {
-          if (r.status === "saved")
+          // A duplicate is enriched again: re-dropping repairs an item whose first lookup failed.
+          if (r.status !== "error")
             sendMessage({ type: "ENRICH_ITEM", itemId: r.item.id }).catch(() => {});
         }
         show(summarizeResults(results));

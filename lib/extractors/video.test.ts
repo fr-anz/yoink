@@ -60,6 +60,14 @@ test("videoDragUrl: a hover preview saves the video its link points to", () => {
   expect(videoDragUrl(video, doc)).toBe("https://www.youtube.com/watch?v=nYxC9j1Bnrw&pp=x");
 });
 
+test("videoDragUrl: a hover preview drops the preview's playback time from its link", () => {
+  const { doc, video } = dom(
+    "https://www.youtube.com/",
+    `<a href="/watch?v=nYxC9j1Bnrw&t=1s"><video></video></a>`,
+  );
+  expect(videoDragUrl(video, doc)).toBe("https://www.youtube.com/watch?v=nYxC9j1Bnrw");
+});
+
 test("videoDragUrl: the playing video on a watch page saves the page at the current time", () => {
   const { doc, video } = dom(
     "https://www.youtube.com/watch?v=nYxC9j1Bnrw&list=PL1",
