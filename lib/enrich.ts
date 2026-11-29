@@ -1,4 +1,10 @@
-import { thumbnailOf, tryLoad, type CaptureDeps, type PendingBlob } from "./capture";
+import {
+  storageLimitShare,
+  thumbnailOf,
+  tryLoad,
+  type CaptureDeps,
+  type PendingBlob,
+} from "./capture";
 import { fallbackTitle } from "./classifier/classify";
 import { parseHttpUrl } from "./classifier/url";
 import { storeBlobRefs } from "./db";
@@ -6,7 +12,10 @@ import type { PageMetadata } from "./extractors/og";
 import { matchingCategories } from "./rules/engine";
 import type { SavedItem } from "../types/vault";
 
-export interface EnrichDeps extends Pick<CaptureDeps, "vault" | "loadImage" | "makeThumbnail"> {
+export interface EnrichDeps extends Pick<
+  CaptureDeps,
+  "vault" | "loadImage" | "makeThumbnail" | "storageLimit"
+> {
   fetchMetadata: (url: string) => Promise<PageMetadata | undefined>;
   now?: () => number;
 }
@@ -27,9 +36,11 @@ export async function enrichItem(itemId: string, deps: EnrichDeps): Promise<bool
   if (!item || !url || !ENRICHABLE.has(item.type)) return false;
 
   const meta = (await fetchMetadata(url.href)) ?? {};
+  // At the storage limit, only text is filled in.
+  const full = ((await storageLimitShare(deps)) ?? 0) >= 1;
   const [preview, favicon] = await Promise.all([
-    item.thumbnailHash ? undefined : tryLoad(meta.imageUrl, url.href, loadImage),
-    item.faviconHash
+    item.thumbnailHash || full ? undefined : tryLoad(meta.imageUrl, url.href, loadImage),
+    item.faviconHash || full
       ? undefined
       : tryLoad(meta.faviconUrl ?? new URL("/favicon.ico", url).href, url.href, loadImage),
   ]);

@@ -45,3 +45,12 @@ test("describeResult lists the drop target and auto-matched categories", () => {
     "Saved to Links · Inbox, GitHub",
   );
 });
+
+test("a save past the warning level says how full storage is", () => {
+  expect(describeResult({ status: "saved", item, storageWarning: 0.934 })).toBe(
+    "Saved to Images · Storage 93% full",
+  );
+  expect(describeResult({ status: "saved", item, storageWarning: 1.2 })).toBe(
+    "Saved to Images · Storage 100% full",
+  );
+});

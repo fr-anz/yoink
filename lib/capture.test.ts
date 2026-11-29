@@ -268,3 +268,53 @@ test("auto-filter rules file new captures and report the category names", async 
   const other = await captureItem({ source: "dock", linkUrl: "https://gitlab.com/a" }, deps);
   expect(other).toMatchObject({ status: "saved", autoCategories: undefined });
 });
+
+test("at the storage limit new images are refused; duplicates and links still save", async () => {
+  const { vault, deps } = setup({
+    "https://cdn.com/a.png": pngBlob(1),
+    "https://cdn.com/b.png": pngBlob(2),
+    "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg": pngBlob(3),
+  });
+  let limit: number | null = null;
+  const limited: CaptureDeps = { ...deps, storageLimit: async () => limit };
+
+  const first = await captureItem(imageDrag("https://cdn.com/a.png"), limited);
+  expect(first).toMatchObject({ status: "saved", storageWarning: undefined });
+
+  limit = 1; // already past it
+  expect(await captureItem(imageDrag("https://cdn.com/b.png"), limited)).toEqual({
+    status: "error",
+    error: "Storage limit reached. Empty Trash or delete items to save more.",
+  });
+  expect(await captureItem(imageDrag("https://cdn.com/a.png"), limited)).toMatchObject({
+    status: "duplicate",
+  });
+  const video = await captureItem(
+    { source: "dock", linkUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    limited,
+  );
+  expect(video.status).toBe("saved");
+  if (video.status === "saved") expect(video.item.thumbnailHash).toBeUndefined();
+  expect(await vault.items.count()).toBe(2);
+});
+
+test("saves past the warning level report how full storage is", async () => {
+  const { deps } = setup({ "https://cdn.com/a.png": pngBlob(1) });
+  const quote: CapturePayload = { source: "dock", text: "hello", pageUrl: "https://site.com/" };
+  await captureItem(imageDrag("https://cdn.com/a.png"), deps);
+  const roomy = await captureItem(quote, { ...deps, storageLimit: async () => 1024 ** 2 });
+  expect(roomy).toMatchObject({ status: "saved", storageWarning: undefined });
+  // Media alone is near this limit, so the vault is measured exactly: past 90%.
+  const tight = await captureItem(quote, { ...deps, storageLimit: async () => 12 });
+  expect(tight.status).toBe("saved");
+  if (tight.status === "saved") expect(tight.storageWarning).toBeGreaterThanOrEqual(0.9);
+});
+
+test("far below the limit, only media is counted (records are not loaded)", async () => {
+  const { deps } = setup();
+  const quote: CapturePayload = { source: "dock", text: "hello", pageUrl: "https://site.com/" };
+  // Records alone exceed this limit, but with no media the check stays on the fast path.
+  await captureItem(quote, deps);
+  const result = await captureItem(quote, { ...deps, storageLimit: async () => 100 });
+  expect(result).toMatchObject({ status: "saved", storageWarning: undefined });
+});

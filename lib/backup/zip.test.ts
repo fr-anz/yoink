@@ -28,6 +28,7 @@ const SETTINGS: AppSettings = {
   theme: "dark",
   hiddenTypes: ["video"],
   pinnedDockCategories: [{ id: "c1", name: "Design", icon: "🎨", color: "#f00" }],
+  storageLimitBytes: 1024 ** 3,
 };
 
 const base = { categoryIds: [], isPinned: false, deletedAt: null, createdAt: 1, updatedAt: 1 };
@@ -141,6 +142,7 @@ test("export → wipe → import restores items, categories, rules and blobs exa
     blocklist: ["figma.com"],
     theme: "dark",
     hiddenTypes: ["video"],
+    storageLimitBytes: 1024 ** 3,
   });
 
   expect(await target.items.orderBy("id").toArray()).toEqual(

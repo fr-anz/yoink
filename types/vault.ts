@@ -116,6 +116,11 @@ export interface AppSettings {
   theme: "system" | "light" | "dark";
   hiddenTypes: ItemType[];
   pinnedDockCategories: DockCategory[];
+  /**
+   * Most bytes saved items and their media may use, or `null` for no limit. At the limit,
+   * saves that would store new images are refused (see `lib/usage.ts`).
+   */
+  storageLimitBytes: number | null;
 }
 
 export type CaptureSource = "dock" | "sidepanel" | "contextMenu" | "paste";
@@ -181,6 +186,8 @@ export type CaptureResult =
       item: SavedItem;
       /** Names of categories the item was auto-filed into by rules. */
       autoCategories?: string[];
+      /** Share of the storage limit now used, set once it passes the warning level. */
+      storageWarning?: number;
     }
   | { status: "duplicate"; item: SavedItem }
   | { status: "error"; error: string };

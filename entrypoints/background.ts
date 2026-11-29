@@ -24,7 +24,12 @@ import {
 import { getSettings, watchSettings } from "../lib/settings";
 import type { CapturePayload, CaptureResult, DockCategory } from "../types/vault";
 
-const deps: CaptureDeps = { vault: db, loadImage: loadImageBlob, makeThumbnail };
+const deps: CaptureDeps = {
+  vault: db,
+  loadImage: loadImageBlob,
+  makeThumbnail,
+  storageLimit: async () => (await getSettings()).storageLimitBytes,
+};
 const enrichDeps: EnrichDeps = { ...deps, fetchMetadata: (url) => fetchLinkMetadata(url) };
 
 const MENU = {

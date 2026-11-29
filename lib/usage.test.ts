@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { storageUsage, usedBytes } from "./usage";
+import { limitShare, storageUsage, usedBytes } from "./usage";
 import type { SavedItem } from "../types/vault";
 
 const item = (id: string, extra: Partial<SavedItem> = {}): SavedItem => ({
@@ -44,10 +44,12 @@ test("an empty vault uses nothing", () => {
   expect(storageUsage([], new Map())).toEqual({ byType: {}, trash: { count: 0, bytes: 0 } });
 });
 
-test("usedBytes adds every type and Trash", () => {
+test("usedBytes adds every type and Trash; limitShare is undefined without a limit", () => {
   const usage = {
     byType: { image: { count: 2, bytes: 700 }, link: { count: 1, bytes: 100 } },
     trash: { count: 1, bytes: 200 },
   };
   expect(usedBytes(usage)).toBe(1000);
+  expect(limitShare(1000, 2000)).toBe(0.5);
+  expect(limitShare(1000, null)).toBeUndefined();
 });

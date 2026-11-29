@@ -36,6 +36,8 @@ export class VaultDB extends Dexie {
       categories: "id, sortOrder",
     });
     this.version(2).stores({ meta: "key" });
+    // Sizes are indexed so the storage-limit check can sum media without loading blobs.
+    this.version(3).stores({ blobs: "hash, sizeBytes" });
   }
 }
 
@@ -441,6 +443,12 @@ export async function clearVault(vault: VaultDB): Promise<void> {
       vault.meta.clear(),
     ]),
   );
+}
+
+/** Total bytes of stored media, read from the size index (no blob or item is loaded). */
+export async function mediaBytes(vault: VaultDB): Promise<number> {
+  const sizes = await vault.blobs.orderBy("sizeBytes").keys();
+  return sizes.reduce<number>((sum, size) => sum + Number(size), 0);
 }
 
 /** Storage used by each item type (and by Trash), for the Settings storage panel. */

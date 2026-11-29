@@ -52,6 +52,21 @@ export function storageUsage(
   return { byType, trash };
 }
 
-/** Total bytes of saved items and their media, Trash included. */
+/** Bytes counted against the storage limit: every item's share, Trash included. */
 export const usedBytes = ({ byType, trash }: StorageUsage) =>
   Object.values(byType).reduce((sum, share) => sum + share.bytes, trash.bytes);
+
+const MB = 1024 * 1024;
+/** Limits offered in Settings; `null` is no limit. */
+export const STORAGE_LIMITS = [null, 500 * MB, 1024 * MB, 2048 * MB, 5120 * MB] as const;
+
+/** Share of the limit at which saves start to warn. */
+export const STORAGE_WARN_AT = 0.9;
+
+export const STORAGE_FULL_MESSAGE =
+  "Storage limit reached. Empty Trash or delete items to save more.";
+
+/** Share of `limit` in use (0–1+), or `undefined` when there is no limit. */
+export function limitShare(used: number, limit: number | null | undefined): number | undefined {
+  return limit ? used / limit : undefined;
+}

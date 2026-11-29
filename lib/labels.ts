@@ -43,5 +43,9 @@ export function describeResult(result: CaptureResult, categoryName?: string): st
   const where = categories
     ? `${TYPE_LABELS[result.item.type]} · ${categories}`
     : TYPE_LABELS[result.item.type];
-  return result.status === "saved" ? `Saved to ${where}` : `Already saved in ${where}`;
+  if (result.status === "duplicate") return `Already saved in ${where}`;
+  const warning = result.storageWarning;
+  return warning === undefined
+    ? `Saved to ${where}`
+    : `Saved to ${where} · Storage ${Math.min(100, Math.round(warning * 100))}% full`;
 }

@@ -4,11 +4,17 @@ import { captureItem, undoCapture, type CaptureDeps } from "../lib/capture";
 import { db } from "../lib/db";
 import { payloadsFromSnapshot, snapshotDataTransfer } from "../lib/drop";
 import { summarizeResults, type Notice } from "../lib/labels";
+import { getSettings } from "../lib/settings";
 import { loadImageBlob } from "../lib/media/fetcher";
 import { makeThumbnail } from "../lib/media/thumbnail";
 import { sendMessage } from "../lib/messages";
 
-const deps: CaptureDeps = { vault: db, loadImage: loadImageBlob, makeThumbnail };
+const deps: CaptureDeps = {
+  vault: db,
+  loadImage: loadImageBlob,
+  makeThumbnail,
+  storageLimit: async () => (await getSettings()).storageLimitBytes,
+};
 const STATUS_MS = 5000;
 
 export interface Status extends Notice {

@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: "system",
   hiddenTypes: [],
   pinnedDockCategories: [],
+  storageLimitBytes: null,
 };
 
 /** Fill missing keys from defaults so settings saved by older versions stay valid. */
