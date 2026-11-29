@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 
-import { decodeEntities, fetchPageMetadata, parsePageMetadata } from "./og";
+import {
+  decodeEntities,
+  fetchLinkMetadata,
+  fetchPageMetadata,
+  oembedUrl,
+  parsePageMetadata,
+} from "./og";
 
 const html = `<!doctype html><html><head>
   <meta charset="utf-8">
@@ -63,4 +69,45 @@ test("fetchPageMetadata degrades to undefined on errors and non-HTML", async () 
   const ok = (async () =>
     new Response(html, { headers: { "content-type": "text/html" } })) as unknown as typeof fetch;
   expect((await fetchPageMetadata("https://ex.com/", ok))?.title).toBe('OG "Title"');
+});
+
+test("oembedUrl covers YouTube and Vimeo hosts only", () => {
+  const watch = "https://www.youtube.com/watch?v=YQHsXMglC9A";
+  expect(oembedUrl(watch)).toBe(
+    `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch)}`,
+  );
+  expect(oembedUrl("https://youtu.be/YQHsXMglC9A")).toStartWith("https://www.youtube.com/oembed");
+  expect(oembedUrl("https://vimeo.com/76979871")).toStartWith("https://vimeo.com/api/oembed.json");
+  expect(oembedUrl("https://notyoutube.com/watch?v=1")).toBeUndefined();
+  expect(oembedUrl("https://ex.com/")).toBeUndefined();
+});
+
+test("fetchLinkMetadata uses oEmbed for YouTube, and the page head when oEmbed fails", async () => {
+  const requested: string[] = [];
+  const youtube = (async (input: string) => {
+    requested.push(input);
+    return Response.json({
+      title: "Adele - Hello (Official Music Video)",
+      author_name: "Adele",
+      provider_name: "YouTube",
+      thumbnail_url: "https://i.ytimg.com/vi/YQHsXMglC9A/hqdefault.jpg",
+    });
+  }) as unknown as typeof fetch;
+  expect(await fetchLinkMetadata("https://www.youtube.com/watch?v=YQHsXMglC9A", youtube)).toEqual({
+    title: "Adele - Hello (Official Music Video)",
+    authorName: "Adele",
+    imageUrl: "https://i.ytimg.com/vi/YQHsXMglC9A/hqdefault.jpg",
+    siteName: "YouTube",
+  });
+  expect(requested).toHaveLength(1);
+
+  const unavailable = (async (input: string) =>
+    input.includes("/oembed")
+      ? new Response("Bad Request", { status: 400 })
+      : new Response(html, {
+          headers: { "content-type": "text/html" },
+        })) as unknown as typeof fetch;
+  expect(
+    (await fetchLinkMetadata("https://www.youtube.com/watch?v=gone", unavailable))?.title,
+  ).toBe('OG "Title"');
 });

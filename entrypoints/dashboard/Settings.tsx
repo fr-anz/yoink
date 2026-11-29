@@ -10,13 +10,14 @@ import {
   Trash2,
   Upload,
   X,
+  type IconComponent,
 } from "../../components/icons";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { saveFile } from "../../components/actions";
 import { formatBytes, TYPE_ICONS } from "../../components/itemMeta";
 import { Segmented } from "../../components/ui/Segmented";
-import { button, field } from "../../components/ui/styles";
+import { button, field, selectField } from "../../components/ui/styles";
 import {
   BackupError,
   backupFileName,
@@ -28,6 +29,13 @@ import { syncDockCategories } from "../../lib/categories";
 import { clearVault, db, vaultStats } from "../../lib/db";
 import { TYPE_LABELS, type Notice } from "../../lib/labels";
 import { DEFAULT_SETTINGS, getSettings, normalizeHost, updateSettings } from "../../lib/settings";
+import {
+  limitShare,
+  STORAGE_LIMITS,
+  STORAGE_WARN_AT,
+  usedBytes,
+  type StorageUsage,
+} from "../../lib/usage";
 import { ITEM_TYPES, type AppSettings } from "../../types/vault";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -159,9 +167,77 @@ function ProgressBar({ progress }: { progress: BackupProgress | null }) {
 
 const btn = button("secondary", "md");
 
-function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
+interface UsageRow {
+  key: string;
+  label: string;
+  Icon: IconComponent;
+  bytes: number;
+  count?: number;
+}
+
+/**
+ * What the used space holds: one row per item type (largest first), then Trash
+ * (what emptying it frees). Bars are shares of the total used.
+ */
+function UsageBreakdown({ usage }: { usage: StorageUsage }) {
+  const types: UsageRow[] = ITEM_TYPES.flatMap((t) => {
+    const share = usage.byType[t];
+    return share ? [{ key: t, label: TYPE_LABELS[t], Icon: TYPE_ICONS[t], ...share }] : [];
+  }).toSorted((a, b) => b.bytes - a.bytes);
+  const rows: UsageRow[] = [...types];
+  if (usage.trash.count)
+    rows.push({ key: "trash", label: "In Trash", Icon: Trash2, ...usage.trash });
+  if (!rows.length) return null;
+  const scale = usedBytes(usage) || 1;
+
+  return (
+    <ul aria-label="Storage by type" className="@container mt-1 flex flex-col gap-2">
+      {rows.map(({ key, label, Icon, bytes, count }) => (
+        <li
+          key={key}
+          className="grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 text-xs @sm:grid-cols-[1rem_minmax(0,9rem)_minmax(3rem,1fr)_4.5rem_4rem]"
+        >
+          <Icon size={14} className="text-ink-3" />
+          <span className="truncate text-ink-2">{label}</span>
+          <span
+            aria-hidden
+            className="hidden h-1.5 overflow-hidden rounded-full bg-tray shadow-inset @sm:block"
+          >
+            <span
+              className="block h-full min-w-0.5 rounded-full bg-ink"
+              style={{ width: `${(bytes / scale) * 100}%` }}
+            />
+          </span>
+          <span className="hidden text-right text-ink-3 tabular-nums @sm:block">
+            {count === undefined ? "" : plural(count, "item")}
+          </span>
+          <span className="text-right font-medium tabular-nums">{formatBytes(bytes)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const limitLabel = (limit: number | null) => (limit ? formatBytes(limit) : "No limit");
+
+/** What the limit means right now, once it matters: near or at it. */
+function limitStatus(share: number | undefined): string | undefined {
+  if (share === undefined || share < STORAGE_WARN_AT) return undefined;
+  return share >= 1
+    ? "Limit reached. New images aren't saved until you free space."
+    : `${Math.round(share * 100)}% of your limit is used. New images stop saving when it's full.`;
+}
+
+function StorageAndData({
+  notify,
+  limit,
+  onLimit,
+}: {
+  notify: (notice: Notice) => void;
+  limit: number | null;
+  onLimit: (limit: number | null) => void;
+}) {
   const stats = useLiveQuery(() => vaultStats(db), []);
-  const [estimate, setEstimate] = useState<StorageEstimate>();
   const [persisted, setPersisted] = useState<boolean>();
   const [busy, setBusy] = useState<"export" | "import" | "clear" | null>(null);
   const [progress, setProgress] = useState<BackupProgress | null>(null);
@@ -169,12 +245,11 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
   const [confirmText, setConfirmText] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const refreshEstimate = () => {
-    void navigator.storage?.estimate?.().then(setEstimate);
+  const refreshPersisted = () => {
     void navigator.storage?.persisted?.().then(setPersisted);
   };
   // On open, then after every import / export / clear (see `run`).
-  useEffect(refreshEstimate, []);
+  useEffect(refreshPersisted, []);
 
   const run = async (kind: "export" | "import" | "clear", task: () => Promise<void>) => {
     setBusy(kind);
@@ -188,7 +263,7 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
     } finally {
       setBusy(null);
       setProgress(null);
-      refreshEstimate();
+      refreshPersisted();
     }
   };
 
@@ -227,8 +302,9 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
       notify({ text: "All local data deleted", tone: "info" });
     });
 
-  const usage = estimate?.usage ?? 0;
-  const quota = estimate?.quota ?? 0;
+  const used = stats ? usedBytes(stats) : 0;
+  const share = limitShare(used, limit);
+  const status = limitStatus(share);
 
   return (
     <>
@@ -236,33 +312,59 @@ function StorageAndData({ notify }: { notify: (notice: Notice) => void }) {
         <div className="flex items-center gap-2 text-sm">
           <HardDrive size={15} className="text-ink-3" />
           <span>
-            <span className="font-medium">{formatBytes(usage)}</span> used
-            {quota ? <span className="text-ink-3"> of {formatBytes(quota)} available</span> : null}
+            <span className="font-medium">{stats ? formatBytes(used) : "…"}</span> used
+            {limit ? <span className="text-ink-3"> of {formatBytes(limit)} limit</span> : null}
           </span>
         </div>
-        <div
-          role="meter"
-          aria-label="Storage used"
-          aria-valuemin={0}
-          aria-valuemax={quota || 1}
-          aria-valuenow={usage}
-          className="h-2 w-full overflow-hidden rounded-full bg-tray shadow-inset"
-        >
+        {share !== undefined && (
           <div
-            className="h-full rounded-full bg-ink"
-            style={{ width: `${quota ? Math.max(1, Math.min(100, (usage / quota) * 100)) : 0}%` }}
-          />
-        </div>
-        <p className="text-xs text-ink-3">
-          {stats
-            ? `${plural(stats.items, "item")} · ${plural(stats.categories, "collection")} · ${plural(stats.mediaCount, "media file")} (${formatBytes(stats.mediaBytes)})`
-            : "Counting…"}
-          {persisted !== undefined &&
-            (persisted
-              ? " · Protected from automatic eviction"
-              : " · The browser may evict data under storage pressure")}
-        </p>
+            role="meter"
+            aria-label="Storage used of limit"
+            aria-valuemin={0}
+            aria-valuemax={limit ?? 1}
+            aria-valuenow={Math.min(used, limit ?? used)}
+            className="h-2 w-full overflow-hidden rounded-full bg-tray shadow-inset"
+          >
+            <div
+              className="h-full rounded-full bg-ink"
+              style={{ width: `${Math.max(1, Math.min(100, share * 100))}%` }}
+            />
+          </div>
+        )}
+        {(status || persisted !== undefined) && (
+          <p className="text-xs text-ink-3">
+            {status && <span className="font-medium text-ink-2">{status} </span>}
+            {persisted === undefined
+              ? null
+              : persisted
+                ? "Protected from automatic eviction."
+                : "The browser may evict data under storage pressure."}
+          </p>
+        )}
+        {stats && <UsageBreakdown usage={stats} />}
       </div>
+
+      <Row
+        label="Storage limit"
+        hint="Counts saved items and their images, Trash included. At the limit, new images aren't saved; links and text still are."
+      >
+        <select
+          aria-label="Storage limit"
+          className={selectField("md")}
+          value={String(limit)}
+          onChange={(e) => onLimit(e.target.value === "null" ? null : Number(e.target.value))}
+        >
+          {STORAGE_LIMITS.map((l) => (
+            <option key={String(l)} value={String(l)}>
+              {limitLabel(l)}
+            </option>
+          ))}
+          {/* A limit from a backup or an older version that is not offered stays selectable. */}
+          {limit !== null && !(STORAGE_LIMITS as readonly (number | null)[]).includes(limit) && (
+            <option value={String(limit)}>{limitLabel(limit)}</option>
+          )}
+        </select>
+      </Row>
 
       <Row
         label="Backup"
@@ -508,7 +610,11 @@ export function SettingsPage({
       </Section>
 
       <Section title="Storage & Data" description="Everything is stored only in this browser.">
-        <StorageAndData notify={notify} />
+        <StorageAndData
+          notify={notify}
+          limit={settings.storageLimitBytes}
+          onLimit={(storageLimitBytes) => save({ storageLimitBytes })}
+        />
       </Section>
     </div>
   );

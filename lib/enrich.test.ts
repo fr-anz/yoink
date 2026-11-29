@@ -109,3 +109,13 @@ test("skips items deleted before enrichment finishes", async () => {
   expect(await enrichItem(item.id, slow)).toBe(false);
   expect(await vault.blobs.count()).toBe(0);
 });
+
+test("a dragged YouTube link gets its video title and channel", async () => {
+  const { vault, base, deps } = setup({ title: "Na Pa Bang (Live)", authorName: "Some Channel" });
+  const item = await saveLink(base, "https://www.youtube.com/watch?v=nYxC9j1Bnrw&pp=x");
+  expect(item.title).toBe("youtube.com/watch");
+  expect(await enrichItem(item.id, deps)).toBe(true);
+  const fresh = await vault.items.get(item.id);
+  expect(fresh?.title).toBe("Na Pa Bang (Live)");
+  expect(fresh?.videoMeta).toEqual({ platform: "youtube", channelName: "Some Channel" });
+});

@@ -1,5 +1,6 @@
 import { icon } from "./icons";
 import { hasFiles, imageFiles, payloadFromDragTarget } from "../../lib/extractors/drag";
+import { previewLink } from "../../lib/extractors/video";
 import { videoDragUrl } from "../../lib/extractors/video";
 import { summarizeResults, type Notice } from "../../lib/labels";
 import { blobToDataUrl, MAX_IMAGE_BYTES, readImageInPage } from "../../lib/media/fetcher";
@@ -377,6 +378,39 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     if (e.type === "click") swallowUntil = 0;
   };
 
+  // Chrome starts no native drag from a pressed, playing <video>, and a pointer drag cannot
+  // leave the page (into the Side Panel or another app). A hover preview sits inside its
+  // video link, so presses on it go through to the player beneath: the link then drags
+  // natively, and a click still opens the video. Chrome drags no link while Alt is held
+  // (Alt+drag selects its text), so then the video takes presses again and the pointer
+  // drag above runs instead; that drag reaches the dock only.
+  const passThrough = new Set<HTMLElement>();
+  let altHeld = false;
+  const setAltHeld = (held: boolean) => {
+    if (held === altHeld) return;
+    altHeld = held;
+    for (const video of passThrough) {
+      if (held) video.style.removeProperty("pointer-events");
+      else video.style.pointerEvents = "none";
+    }
+  };
+  const onPointerOver = (e: PointerEvent) => {
+    setAltHeld(e.altKey);
+    const [hit] = e.composedPath() as HTMLElement[];
+    if (hit?.tagName !== "VIDEO" || passThrough.has(hit) || !settings.dock.enabled) return;
+    if (isDomainBlocked(win.location.hostname, settings.blocklist) || !previewLink(hit, doc))
+      return;
+    // A link marked `draggable="false"` cannot drag either: keep the pointer drag there.
+    if (hit.closest("a[href]")?.getAttribute("draggable") === "false") return;
+    passThrough.add(hit);
+    if (!altHeld) hit.style.pointerEvents = "none";
+  };
+  const onAltKey = (e: KeyboardEvent) => {
+    if (e.key === "Alt") setAltHeld(e.type === "keydown");
+  };
+  // A released Alt is missed while another window has focus.
+  const onBlur = () => setAltHeld(false);
+
   const onDragStart = (e: DragEvent) => {
     const path = e.composedPath();
     if (!allowed(e) || path.includes(host)) return;
@@ -494,6 +528,10 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     // Bubble phase: runs after the dock's own drop handler has read the drag.
     ["drop", close, false],
     ["keydown", onKeyDown as EventListener, true],
+    ["keydown", onAltKey as EventListener, true],
+    ["keyup", onAltKey as EventListener, true],
+    ["blur", onBlur, false],
+    ["pointerover", onPointerOver as EventListener, true],
     ["pointerdown", onPointerDown as EventListener, true],
     ["pointermove", onPointerMove as EventListener, true],
     ["pointerup", onPointerUp as EventListener, true],
@@ -507,6 +545,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     pushToast: (result) => showToast(summarizeResults([result])),
     destroy() {
       for (const [type, fn, capture] of listeners) win.removeEventListener(type, fn, capture);
+      for (const video of passThrough) video.style.removeProperty("pointer-events");
       unwatch();
       endPointerDrag();
       clearTimeout(idleTimer);

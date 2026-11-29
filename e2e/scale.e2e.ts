@@ -290,3 +290,85 @@ test("Masonry scrolls 1,000 images smoothly without leaking object URLs", async 
   expect(result.objectUrlsCreated).toBeGreaterThan(IMAGES * 0.9);
   expect(result.objectUrlsLive).toBeLessThanOrEqual(result.renderedImages + 5);
 });
+
+/** The extension APIs a page script uses here (no `chrome` types in the e2e build). */
+interface ChromeApi {
+  storage: {
+    local: {
+      get: (key: string) => Promise<Record<string, Record<string, unknown> | undefined>>;
+      set: (items: Record<string, unknown>) => Promise<void>;
+    };
+  };
+  runtime: { sendMessage: (message: unknown) => Promise<{ status?: string } | undefined> };
+}
+
+/** Turn the storage limit on or off by writing extension settings directly. */
+const setStorageLimit = (storageLimitBytes: number | null) =>
+  dash.evaluate(async (limit) => {
+    const { chrome } = globalThis as unknown as { chrome: ChromeApi };
+    const { settings = {} } = await chrome.storage.local.get("settings");
+    await chrome.storage.local.set({ settings: { ...settings, storageLimitBytes: limit } });
+  }, storageLimitBytes);
+
+/** Median round-trip of `runs` dock saves (new images, or quotes) through the background. */
+const timeSaves = (kind: "image" | "quote", runs: number, salt: string) =>
+  dash.evaluate(
+    async (opts) => {
+      const { chrome } = globalThis as unknown as { chrome: ChromeApi };
+      const dataUrl = async (i: number) => {
+        const canvas = new OffscreenCanvas(320, 240);
+        const g = canvas.getContext("2d")!;
+        g.fillStyle = `hsl(${(i * 53) % 360} 60% 50%)`;
+        g.fillRect(0, 0, 320, 240);
+        g.fillText(`${opts.salt}-${i}`, 10, 20);
+        const bytes = new Uint8Array(
+          await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer(),
+        );
+        return `data:image/png;base64,${btoa(String.fromCharCode(...bytes))}`;
+      };
+      const payloads = await Promise.all(
+        Array.from({ length: opts.runs }, async (_, i) =>
+          opts.kind === "image"
+            ? { source: "dock", imageDataUrl: await dataUrl(i), fileName: `${opts.salt}-${i}.png` }
+            : { source: "dock", text: `${opts.salt} quote ${i}`, pageUrl: "https://ex.com/" },
+        ),
+      );
+      // One save at a time, so each timing is a single save.
+      const times: number[] = [];
+      const run = async (i: number): Promise<void> => {
+        if (i >= payloads.length) return;
+        const t = performance.now();
+        const result = await chrome.runtime.sendMessage({
+          type: "CAPTURE_ITEM",
+          payload: payloads[i],
+        });
+        times.push(performance.now() - t);
+        if (result?.status !== "saved") throw new Error(`save failed: ${JSON.stringify(result)}`);
+        await run(i + 1);
+      };
+      await run(0);
+      times.sort((a, b) => a - b);
+      return Math.round(times[Math.floor(times.length / 2)]!);
+    },
+    { kind, runs, salt },
+  );
+
+test("saves stay fast with a storage limit set (the limit check measures the vault)", async () => {
+  const RUNS = 9;
+  await setStorageLimit(null);
+  const noLimit = {
+    imageMs: await timeSaves("image", RUNS, "a"),
+    quoteMs: await timeSaves("quote", RUNS, "a"),
+  };
+  await setStorageLimit(5 * 1024 ** 3);
+  const withLimit = {
+    imageMs: await timeSaves("image", RUNS, "b"),
+    quoteMs: await timeSaves("quote", RUNS, "b"),
+  };
+  await setStorageLimit(null);
+  report.saveMedianMs = { noLimit, withLimit };
+
+  // The limit check reads the whole vault: it must not make saving feel slow.
+  expect(withLimit.imageMs - noLimit.imageMs).toBeLessThan(250);
+  expect(withLimit.quoteMs - noLimit.quoteMs).toBeLessThan(250);
+});

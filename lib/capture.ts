@@ -1,8 +1,16 @@
 import { classify, urlDedupeKey, type Classification } from "./classifier/classify";
-import { findActiveBy, hardDeleteItem, storeBlobRefs, type VaultDB } from "./db";
+import {
+  findActiveBy,
+  hardDeleteItem,
+  mediaBytes,
+  storeBlobRefs,
+  vaultStats,
+  type VaultDB,
+} from "./db";
 import { sha256Hex } from "./media/hash";
 import type { ThumbnailResult } from "./media/thumbnail";
 import { matchingCategories } from "./rules/engine";
+import { limitShare, STORAGE_FULL_MESSAGE, STORAGE_WARN_AT, usedBytes } from "./usage";
 import type { CapturePayload, CaptureResult, SavedItem } from "../types/vault";
 
 export interface CaptureDeps {
@@ -12,6 +20,36 @@ export interface CaptureDeps {
   makeThumbnail: (blob: Blob) => Promise<ThumbnailResult>;
   now?: () => number;
   uuid?: () => string;
+  /** The user's storage limit in bytes (`null`: none). Omitted means no limit. */
+  storageLimit?: () => Promise<number | null>;
+}
+
+/**
+ * Below this share of the limit, media bytes alone decide the check. Item records are
+ * tiny next to media (about 0.4 KB each), so they could only matter here with hundreds
+ * of thousands of items.
+ */
+const EXACT_FROM = 0.8;
+
+/**
+ * Share of the storage limit in use, or `undefined` when no limit is set. Media is summed
+ * from its size index (a few ms at any size); only near the limit is the vault measured
+ * exactly as Settings shows it, which loads every item (about 150 ms at 5,000 items).
+ */
+export async function storageLimitShare(
+  deps: Pick<CaptureDeps, "vault" | "storageLimit">,
+): Promise<number | undefined> {
+  const limit = await deps.storageLimit?.();
+  if (!limit) return undefined;
+  const media = await mediaBytes(deps.vault);
+  if (media < limit * EXACT_FROM) return limitShare(media, limit);
+  return limitShare(usedBytes(await vaultStats(deps.vault)), limit);
+}
+
+/** Warning level after a save: the share used, once it passes `STORAGE_WARN_AT`. */
+async function storageWarning(deps: CaptureDeps): Promise<number | undefined> {
+  const share = await storageLimitShare(deps);
+  return share !== undefined && share >= STORAGE_WARN_AT ? share : undefined;
 }
 
 /** Post attachments downloaded per capture; more are rarely shown and cost storage. */
@@ -170,12 +208,13 @@ export async function captureItem(
           item: await fileIntoCategory(vault, existing, payload.targetCategoryId, ts),
         };
       }
-      const pending = remoteMedia
-        ? await loadRemoteMedia(remoteMedia, item, payload.pageUrl, deps)
-        : [];
+      // At the limit, links and posts still save, without downloading their media.
+      const full = remoteMedia && ((await storageLimitShare(deps)) ?? 0) >= 1;
+      const pending =
+        remoteMedia && !full ? await loadRemoteMedia(remoteMedia, item, payload.pageUrl, deps) : [];
       const autoCategories = await applyRules(vault, item);
       await persist(vault, item, pending, ts);
-      return { status: "saved", item, autoCategories };
+      return { status: "saved", item, autoCategories, storageWarning: await storageWarning(deps) };
     }
 
     const image = await loadImage(imageSource, payload.pageUrl);
@@ -186,6 +225,9 @@ export async function captureItem(
         status: "duplicate",
         item: await fileIntoCategory(vault, existing, payload.targetCategoryId, ts),
       };
+    }
+    if (((await storageLimitShare(deps)) ?? 0) >= 1) {
+      return { status: "error", error: STORAGE_FULL_MESSAGE };
     }
 
     const { width, height, thumbnail: made } = await makeThumbnail(image);
@@ -205,7 +247,7 @@ export async function captureItem(
     if (thumbnail && thumbHash) pending.push({ blob: thumbnail, hash: thumbHash });
     const autoCategories = await applyRules(vault, item);
     await persist(vault, item, pending, ts);
-    return { status: "saved", item, autoCategories };
+    return { status: "saved", item, autoCategories, storageWarning: await storageWarning(deps) };
   } catch (error) {
     return { status: "error", error: error instanceof Error ? error.message : String(error) };
   }

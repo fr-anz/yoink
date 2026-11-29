@@ -10,6 +10,8 @@ export interface PageMetadata {
   imageUrl?: string;
   faviconUrl?: string;
   siteName?: string;
+  /** Uploader or channel (oEmbed `author_name`). */
+  authorName?: string;
 }
 
 /** Only the head is parsed; anything past this is ignored. */
@@ -142,4 +144,71 @@ export async function fetchPageMetadata(
   } catch {
     return undefined;
   }
+}
+
+/**
+ * oEmbed endpoints for hosts whose pages are too heavy to read the head of
+ * (YouTube's `<head>` is ~850 KB, past `MAX_HTML_BYTES`). A small JSON reply
+ * gives title, channel and thumbnail.
+ */
+const OEMBED_ENDPOINTS: Array<[RegExp, string]> = [
+  [
+    /^((www|m|music)\.)?youtube\.com$|^youtu\.be$/,
+    "https://www.youtube.com/oembed?format=json&url=",
+  ],
+  [/^((www|player)\.)?vimeo\.com$/, "https://vimeo.com/api/oembed.json?url="],
+];
+
+/** oEmbed request URL for `url`, or `undefined` when its host has no known endpoint. */
+export function oembedUrl(url: string): string | undefined {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    const endpoint = OEMBED_ENDPOINTS.find(([re]) => re.test(host))?.[1];
+    return endpoint && endpoint + encodeURIComponent(url);
+  } catch {
+    return undefined;
+  }
+}
+
+const str = (value: unknown) => (typeof value === "string" ? clean(value) : undefined);
+
+/** Metadata from an oEmbed JSON reply; `undefined` when it has no title. */
+export function parseOEmbed(json: unknown, pageUrl: string): PageMetadata | undefined {
+  if (!json || typeof json !== "object") return undefined;
+  const o = json as Record<string, unknown>;
+  const title = str(o.title);
+  if (!title) return undefined;
+  return {
+    title,
+    authorName: str(o.author_name),
+    imageUrl: resolve(str(o.thumbnail_url), pageUrl),
+    siteName: str(o.provider_name),
+  };
+}
+
+/** Fetch oEmbed metadata for `url`; `undefined` for unknown hosts or on any failure. */
+export async function fetchOEmbed(
+  url: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<PageMetadata | undefined> {
+  const endpoint = oembedUrl(url);
+  if (!endpoint) return undefined;
+  try {
+    const res = await fetchImpl(endpoint, {
+      credentials: "omit",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      headers: { Accept: "application/json" },
+    });
+    return res.ok ? parseOEmbed(await res.json(), url) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Metadata for a saved URL: oEmbed where the host offers it, else the page head. */
+export async function fetchLinkMetadata(
+  url: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<PageMetadata | undefined> {
+  return (await fetchOEmbed(url, fetchImpl)) ?? fetchPageMetadata(url, fetchImpl);
 }

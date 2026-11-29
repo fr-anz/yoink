@@ -47,18 +47,32 @@ export function videoInfoFromUrl(input: string | undefined): ExtractedVideo | un
 }
 
 /**
+ * The video link around a `<video>` (a feed hover preview, such as YouTube's
+ * inline playback), or `undefined` for players that are not inside one.
+ */
+export function previewLink(video: Element, doc: Document = video.ownerDocument): URL | undefined {
+  const href = video.closest("a[href]")?.getAttribute("href");
+  const link = parseHttpUrl(href ?? undefined, doc.location.href);
+  return link && matchVideoPlatform(link) ? link : undefined;
+}
+
+/**
  * URL to save when a `<video>` itself is dragged (YouTube's hover previews and
  * players are not natively draggable): the video link around it (hover
- * previews), else the page when it is a video page, at the current playback
- * time on YouTube. `undefined` for videos on other sites.
+ * previews, without the preview's playback time), else the page when it is a
+ * video page, at the current playback time on YouTube. `undefined` for videos
+ * on other sites.
  */
 export function videoDragUrl(
   video: Element,
   doc: Document = video.ownerDocument,
 ): string | undefined {
-  const href = video.closest("a[href]")?.getAttribute("href");
-  const link = parseHttpUrl(href ?? undefined, doc.location.href);
-  if (link && matchVideoPlatform(link)) return link.href;
+  const link = previewLink(video, doc);
+  if (link) {
+    // YouTube writes the muted preview's position into the link (`&t=3s`): not a chosen time.
+    link.searchParams.delete("t");
+    return link.href;
+  }
   const page = parseHttpUrl(doc.location.href);
   const platform = page && matchVideoPlatform(page);
   if (!page || !platform) return undefined;

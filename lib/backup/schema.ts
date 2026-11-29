@@ -137,6 +137,8 @@ function settingsFrom(v: unknown): Partial<BackupSettings> {
   if (oneOf(["system", "light", "dark"] as const)(v.theme)) out.theme = v.theme;
   if (Array.isArray(v.hiddenTypes) && v.hiddenTypes.every(oneOf(ITEM_TYPES)))
     out.hiddenTypes = v.hiddenTypes;
+  if (v.storageLimitBytes === null || (isNum(v.storageLimitBytes) && v.storageLimitBytes > 0))
+    out.storageLimitBytes = v.storageLimitBytes;
   return out;
 }
 

@@ -5,7 +5,7 @@ import { captureItem, undoCapture, type CaptureDeps } from "../lib/capture";
 import { db, requestPersistentStorage } from "../lib/db";
 import { bufferDragContext } from "../lib/dragContext";
 import { enrichItem, type EnrichDeps } from "../lib/enrich";
-import { fetchPageMetadata } from "../lib/extractors/og";
+import { fetchLinkMetadata } from "../lib/extractors/og";
 import { POST_PAGE_PATTERNS } from "../lib/extractors/posts";
 import {
   blobToDataUrl,
@@ -24,8 +24,13 @@ import {
 import { getSettings, watchSettings } from "../lib/settings";
 import type { CapturePayload, CaptureResult, DockCategory } from "../types/vault";
 
-const deps: CaptureDeps = { vault: db, loadImage: loadImageBlob, makeThumbnail };
-const enrichDeps: EnrichDeps = { ...deps, fetchMetadata: (url) => fetchPageMetadata(url) };
+const deps: CaptureDeps = {
+  vault: db,
+  loadImage: loadImageBlob,
+  makeThumbnail,
+  storageLimit: async () => (await getSettings()).storageLimitBytes,
+};
+const enrichDeps: EnrichDeps = { ...deps, fetchMetadata: (url) => fetchLinkMetadata(url) };
 
 const MENU = {
   image: "save-image",
@@ -105,10 +110,13 @@ async function askTab<T extends MessageType>(
   }
 }
 
-/** Save, then enrich URL-only items in the background without delaying the result. */
+/**
+ * Save, then enrich URL-only items in the background without delaying the result.
+ * Duplicates are enriched again, so re-saving repairs an item whose first lookup failed.
+ */
 async function captureAndEnrich(payload: CapturePayload): Promise<CaptureResult> {
   const result = await captureItem(payload, deps);
-  if (result.status === "saved") void enrichItem(result.item.id, enrichDeps).catch(() => {});
+  if (result.status !== "error") void enrichItem(result.item.id, enrichDeps).catch(() => {});
   return result;
 }
 
