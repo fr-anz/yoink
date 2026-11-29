@@ -294,7 +294,8 @@ body {
     position: absolute;
     inset: 0;
     background: var(--on-ink);
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 8.5 2.5 2.5L12 5.5'/%3E%3C/svg%3E")
+    /* The icon set's `check` (lib/icons.ts); lib/icons.test.ts keeps it in sync. */
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='m9.49 15.93-3.96-3.96q-.05-.05-.11-.09-.06-.04-.13-.07-.07-.03-.14-.05-.08-.01-.15-.01-.07 0-.15.01-.07.02-.14.05-.07.03-.13.07-.06.04-.11.09-.11.11-.16.24-.06.14-.06.29 0 .15.06.29 .05.13.16.24l4.5 4.5q.05.05.11.09 .06.04.13.07 .07.03.14.05 .08.01.15.01 .07 0 .15-.01 .07-.02.14-.05 .07-.03.13-.07 .06-.04.11-.09 .01-.01.01-.01l9.5-10q.05-.06.09-.12 .04-.06.07-.13 .03-.07.04-.14 .01-.08.01-.15 0-.07-.02-.15-.01-.07-.04-.13-.03-.07-.08-.13-.04-.06-.09-.11-.11-.11-.25-.16-.14-.05-.29-.05-.15 0-.28.06-.14.07-.24.17l-8.97 9.45z'/%3E%3C/svg%3E")
       center / 100% no-repeat;
   }
 
@@ -302,7 +303,8 @@ body {
   .select {
     appearance: none;
     padding-right: 1.75rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238a8a91' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+    /* The icon set's `chevronDown` (lib/icons.ts); lib/icons.test.ts keeps it in sync. */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%238a8a91'%3E%3Cpath d='m12 13.94-4.47-4.47q-.05-.05-.11-.09-.06-.04-.13-.07-.07-.03-.14-.05-.08-.01-.15-.01-.07 0-.15.01-.07.02-.14.05-.07.03-.13.07-.06.04-.11.09-.11.11-.16.24-.06.14-.06.29 0 .15.06.29 .05.13.16.24l5 5q.05.05.11.09 .06.04.13.07 .07.03.14.05 .08.01.15.01 .07 0 .15-.01 .07-.02.14-.05 .07-.03.13-.07 .06-.04.11-.09l5-5q.11-.11.16-.24 .06-.14.06-.29 0-.15-.06-.29-.05-.13-.16-.24-.05-.05-.11-.09-.06-.04-.13-.07-.07-.03-.14-.05-.08-.01-.15-.01-.07 0-.15.01-.07.02-.14.05-.07.03-.13.07-.06.04-.11.09l-4.47 4.47z'/%3E%3C/svg%3E");
     background-position: right 0.5rem center;
     background-size: 1rem;
     background-repeat: no-repeat;
