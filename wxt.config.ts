@@ -20,9 +20,15 @@ export default defineConfig({
     ],
     host_permissions: ["<all_urls>"],
     action: { default_title: "Open yoink!" },
-    // AMO requires declaring data collection; everything stays on the device.
+    // AMO requires an add-on ID and a data collection declaration; everything stays on the device.
     ...(browser === "firefox" && {
-      browser_specific_settings: { gecko: { data_collection_permissions: { required: ["none"] } } },
+      browser_specific_settings: {
+        gecko: {
+          // Permanent once published on AMO: never change it.
+          id: "yoink@fr-anz.github.io",
+          data_collection_permissions: { required: ["none"] },
+        },
+      },
     }),
   }),
 });
