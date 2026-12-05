@@ -12,7 +12,7 @@ The hand-drawn wordmark gives the name a quick, spoken rhythm. Always write **yo
 
 | Asset | Use |
 | --- | --- |
-| [Signature](signature.svg) | Introduce the app on a landing page, in a store listing or at the start of a guide. |
+| [Signature](signature.svg) · [on dark](signature-dark.svg) | Introduce the app on a landing page, in a store listing or at the start of a guide. Use the dark version only where the surface follows a dark theme (a README, for example). |
 | [Wordmark](wordmark.svg) | Use when the surrounding UI already identifies the app. |
 | [App icon](icon.svg) · [512 px PNG](icon.png) | Use the frog icon for browser chrome and avatars. |
 
