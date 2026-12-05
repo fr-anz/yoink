@@ -17,6 +17,13 @@ Drag it to the dock, and yoink! keeps it on your device, sorted.
 
 [Features](#features) · [Install](#install) · [Development](#development) · [Contributing](#contributing) · [License](#license)
 
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark.webp">
+  <img src="docs/screenshots/dashboard.webp" alt="The yoink! dashboard: a masonry library of saved photos, a video, a link, a post and a quote, with collections in the sidebar" width="880">
+</picture>
+
 </div>
 
 <br>
@@ -37,12 +44,16 @@ yoink! saves the thing itself (the full image, the text of the post, the page's 
 
 A small dock waits at the edge of every page. Drop images, links, selected text or files from your computer onto it. Right-click and paste work too.
 
+<img src="docs/screenshots/dock.webp" alt="Dragging a photo from a blog onto the dock, over the Travel collection">
+
 </td>
 <td width="50%" valign="top">
 
-#### 🗂️ Sorted for you
+#### 🖼️ Side panel and dashboard
 
-Every capture is filed as an **Image**, **Post**, **Link**, **Video** or **Text**, with its source URL kept alongside it.
+A side panel for quick access, and a full-tab dashboard with a masonry grid, pinning, bulk actions and trash.
+
+<img src="docs/screenshots/sidepanel.webp" alt="The side panel open beside a web page, listing saved items">
 
 </td>
 </tr>
@@ -53,6 +64,8 @@ Every capture is filed as an **Image**, **Post**, **Link**, **Video** or **Text*
 
 Make your own collections, pin them to the dock, drop straight into them, and add rules that file new captures automatically.
 
+<img src="docs/screenshots/collections.webp" alt="Colour-coded collection folders: Moodboard, Travel, Reading, Kitchen, Watch later and Ideas">
+
 </td>
 <td valign="top">
 
@@ -60,14 +73,16 @@ Make your own collections, pin them to the dock, drop straight into them, and ad
 
 Search titles, text and sources across your whole library, offline, as you type.
 
+<img src="docs/screenshots/search.webp" alt="Searching for fog finds two photos and a Reddit post that mentions fog">
+
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-#### 🖼️ Side panel and dashboard
+#### 🗂️ Sorted for you
 
-A side panel for quick access, and a full-tab dashboard with a masonry grid, pinning, bulk actions and trash.
+Every capture is filed as an **Image**, **Post**, **Link**, **Video** or **Text**, with its source URL kept alongside it.
 
 </td>
 <td valign="top">
@@ -84,12 +99,14 @@ Light and dark themes are built in, and yoink! respects reduced motion, reduced 
 
 ## Install
 
-yoink! isn't in the browser stores yet. [Build it from source](#development), then load it unpacked:
+yoink! isn't in the browser stores yet. Download the zip for your browser from the [latest release](https://github.com/fr-anz/yoink/releases/latest), then load it:
 
-| Browser                 | Steps                                                                                                                       |
-| :---------------------- | :-------------------------------------------------------------------------------------------------------------------------- |
-| **Chrome, Edge, Brave** | Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose `.output/chrome-mv3`.            |
-| **Firefox**             | Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and choose any file in `.output/firefox-mv2`. |
+| Browser                 | Download                      | Steps                                                                                                                                                 |
+| :---------------------- | :---------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Chrome, Edge, Brave** | `yoink-<version>-chrome.zip`  | Unzip it. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the unzipped folder.                             |
+| **Firefox**             | `yoink-<version>-firefox.zip` | Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and choose the zip. Firefox removes temporary add-ons when it restarts. |
+
+To run your own build instead, follow [Development](#development) and load `.output/chrome-mv3` or any file in `.output/firefox-mv2` the same way.
 
 ## Development
 
@@ -111,6 +128,7 @@ bun run dev          # Chrome with hot reload
 | `bun run fix`                             | Applies the safe format and lint fixes                                      |
 | `bun run e2e` · `bun run e2e:headed`      | End-to-end tests in Playwright's Chromium                                   |
 | `bun run e2e:scale`                       | Performance run with 1,000 images and 4,000 items                           |
+| `bun run screenshots`                     | Store listing and README screenshots from a demo library                    |
 
 <details>
 <summary><strong>Use Brave or another Chromium browser for <code>bun run dev</code></strong></summary>
