@@ -81,7 +81,8 @@ The rule: **every element has a purpose.** Before you add a border, colour, shad
 - The last output line is always `CHECK PASSED` or `CHECK FAILED: <steps>`.
 - Lint output uses oxlint's `agent` format locally and `github` annotations in CI.
 - **Pre-commit** (lefthook, installed by `bun install`): auto-formats and lint-fixes staged files, re-stages them, then runs `bun check`. A failing check blocks the commit.
-- **CI** (`.github/workflows/ci.yml`): runs `bun check` on every push to `main` and every PR. On failure, the job summary lists each failing step and its fix.
+- **CI** (`.github/workflows/ci.yml`, on every push to `main` and every PR): the four `bun check` steps run as separate jobs (`format`, `lint` with GitHub annotations, `typecheck`, `test`), plus `build` (Chrome and Firefox zips, `web-ext lint`, zips uploaded as a run artifact) and `e2e` (Playwright, `e2e/artifacts/` uploaded on failure). Shared setup is `.github/actions/setup`. `CI result` aggregates them and is the only required check: add new jobs to its `needs`, not to the ruleset.
+- **`main` is protected** by a repository ruleset: changes land through a PR with `CI result` green and the branch up to date, squash merge only (linear history), no force-push or deletion. Repo admins can bypass in an emergency. Branch first; never push to `main` directly.
 
 ## Rules for agents
 
