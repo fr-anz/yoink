@@ -18,3 +18,13 @@ pre-commit:
       stage_fixed: true
     - name: check
       run: bun check
+
+# Slower gates run once per push instead of on every commit.
+# E2E needs Playwright's Chromium once: bunx playwright install chromium
+pre-push:
+  piped: true
+  jobs:
+    - name: build-firefox
+      run: bun run build:firefox && bunx web-ext lint -s .output/firefox-mv2
+    - name: e2e
+      run: bun run e2e

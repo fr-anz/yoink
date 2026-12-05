@@ -13,20 +13,88 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Hooks are for local commits only.
+  LEFTHOOK: "0"
+  FORCE_COLOR: "0"
+
 jobs:
-  check:
-    name: bun check
+  # The same four steps `bun check` runs locally, split so each reports its own status.
+  format:
+    name: format
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      LEFTHOOK: "0"
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
+      - uses: ./.github/actions/setup
+      - run: bunx oxfmt --check # fix: bun run fmt
+
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
         with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile
-      # Same command as the pre-commit hook. On failure, see the job summary for fix hints.
-      - run: bun check
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: bunx oxlint --deny-warnings --format=github # fix: bun run lint --fix
+
+  typecheck:
+    name: typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: bun check --no-script --no-pretty
+
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: bun test --pass-with-no-tests
+
+  # Store packages for download. Build checks and e2e run locally in the pre-push hook.
+  package:
+    name: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: bun run zip
+      - run: bun run zip -b firefox
+      - uses: actions/upload-artifact@v7
+        with:
+          name: yoink-${{ github.sha }}
+          path: .output/*.zip
+          # .output/ is a dot-directory, which upload-artifact skips by default.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  # Single required status check for the main ruleset; add jobs to `needs` instead of editing the ruleset.
+  ci:
+    name: CI result
+    if: always()
+    needs: [format, lint, typecheck, test, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: |
+          echo '${{ toJSON(needs) }}'
+          exit 1
+      - run: echo "All CI jobs passed."
