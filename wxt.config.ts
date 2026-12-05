@@ -5,8 +5,21 @@ export default defineConfig({
   modules: ["@wxt-dev/module-react"],
   imports: false,
   vite: () => ({ plugins: [tailwindcss()] }),
-  // The AMO sources zip must not ship gitignored, machine-local files (test screenshots, backups).
-  zip: { excludeSources: ["e2e/artifacts/**", "web-ext.config.ts", ".env*"] },
+  // The AMO sources zip holds only what rebuilds the add-on: no machine-local files
+  // (test screenshots, backups), planning docs, agent instructions or e2e tests.
+  // docs/brand/icon.svg stays: components/Brand.tsx imports it. The patterns match
+  // files only: WXT's globber skips a whole folder when an ignore pattern matches it.
+  zip: {
+    excludeSources: [
+      "e2e/**",
+      "docs/**/!(icon).*",
+      "docs/**/icon.!(svg)",
+      "AGENTS.md",
+      "CLAUDE.md",
+      "web-ext.config.ts",
+      ".env*",
+    ],
+  },
   manifest: ({ browser }) => ({
     name: "yoink!",
     description:
