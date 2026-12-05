@@ -64,8 +64,9 @@ jobs:
       - uses: ./.github/actions/setup
       - run: bun test --pass-with-no-tests
 
-  build:
-    name: build
+  # Store packages for download. Build checks and e2e run locally in the pre-push hook.
+  package:
+    name: package
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -75,8 +76,6 @@ jobs:
       - uses: ./.github/actions/setup
       - run: bun run zip
       - run: bun run zip -b firefox
-      # Expected warnings only: missing add-on ID and innerHTML in bundled React DOM.
-      - run: bunx web-ext lint -s .output/firefox-mv2
       - uses: actions/upload-artifact@v7
         with:
           name: yoink-${{ github.sha }}
@@ -86,30 +85,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  e2e:
-    name: e2e
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - run: bunx playwright install --with-deps chromium
-      - run: bun run e2e
-      - if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-artifacts-${{ github.sha }}
-          path: e2e/artifacts/
-          if-no-files-found: ignore
-          retention-days: 7
-
   # Single required status check for the main ruleset; add jobs to `needs` instead of editing the ruleset.
   ci:
     name: CI result
     if: always()
-    needs: [format, lint, typecheck, test, build, e2e]
+    needs: [format, lint, typecheck, test, package]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
