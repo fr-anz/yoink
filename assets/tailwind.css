@@ -1,4 +1,9 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+/* Scan only the UI code. Docs, AGENTS.md and tests hold words like "italic" that would add
+   unused classes, and they are left out of the AMO sources zip, so the build must not read them. */
+@source "../components";
+@source "../entrypoints";
+@source "../hooks";
 
 /* Allo (allo-font, SIL OFL 1.1): the full variable font, so roundness can be tuned (see
    `--font-sans` below). Optical size follows the font size on its own. The package's own CSS
