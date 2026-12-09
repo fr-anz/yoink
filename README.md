@@ -10,6 +10,7 @@
 Collect images, posts, links, videos and text as you browse.<br>
 Drag it to the dock, and yoink! keeps it on your device, sorted.
 
+[![Firefox Add-ons](https://img.shields.io/amo/v/yoink-visual-bookmarks?label=firefox%20add-ons&color=ff7139&style=flat-square)](https://addons.mozilla.org/en-US/firefox/addon/yoink-visual-bookmarks/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-91cd45?style=flat-square)](LICENSE)
 [![Manifest V3](https://img.shields.io/badge/manifest-V3-ffcf69?style=flat-square)](#install)
 [![Chrome · Edge · Brave · Firefox](https://img.shields.io/badge/Chrome%20·%20Edge%20·%20Brave%20·%20Firefox-supported-e77987?style=flat-square)](#install)
@@ -99,14 +100,12 @@ Light and dark themes are built in, and yoink! respects reduced motion, reduced 
 
 ## Install
 
-yoink! isn't in the browser stores yet. Download the zip for your browser from the [latest release](https://github.com/fr-anz/yoink/releases/latest), then load it:
+| Browser                 | How to install                                                                                                                                                                                                                                                                  |
+| :---------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Firefox**             | Install it from [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/yoink-visual-bookmarks/). Firefox keeps it up to date.                                                                                                                                         |
+| **Chrome, Edge, Brave** | Not in the Chrome Web Store yet. Download `yoink-<version>-chrome.zip` from the [latest release](https://github.com/fr-anz/yoink/releases/latest) and unzip it. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the unzipped folder. |
 
-| Browser                 | Download                      | Steps                                                                                                                                                 |
-| :---------------------- | :---------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Chrome, Edge, Brave** | `yoink-<version>-chrome.zip`  | Unzip it. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the unzipped folder.                             |
-| **Firefox**             | `yoink-<version>-firefox.zip` | Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and choose the zip. Firefox removes temporary add-ons when it restarts. |
-
-To run your own build instead, follow [Development](#development) and load `.output/chrome-mv3` or any file in `.output/firefox-mv2` the same way.
+To run your own build instead, follow [Development](#development). In Chrome, load `.output/chrome-mv3` with **Load unpacked**. In Firefox, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and choose any file in `.output/firefox-mv2` (Firefox removes temporary add-ons when it restarts).
 
 ## Development
 
