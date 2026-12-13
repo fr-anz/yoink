@@ -24,7 +24,6 @@
     "prepare": "wxt prepare && lefthook install"
   },
   "dependencies": {
-    "@tanstack/react-virtual": "3.14.26",
     "allo-font": "1.0.3",
     "dexie": "4.4.7",
     "dexie-react-hooks": "4.4.0",

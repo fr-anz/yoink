@@ -1,3 +1,4 @@
+import { mapLimit } from "../../lib/async";
 import { icon } from "./icons";
 import { hasFiles, imageFiles, payloadFromDragTarget } from "../../lib/extractors/drag";
 import { previewLink } from "../../lib/extractors/video";
@@ -92,7 +93,10 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
 
   // ---- rendering --------------------------------------------------------------
 
+  let hovered: string | undefined;
   const setHover = (slot: string | undefined) => {
+    if (hovered === slot) return;
+    hovered = slot;
     for (const node of dock.children as HTMLCollectionOf<HTMLElement>)
       node.dataset.hover = String(node.dataset.slot === slot);
   };
@@ -104,6 +108,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
   };
 
   function renderSlots() {
+    hovered = undefined;
     const slots = [
       { id: QUICK_SAVE, name: "Quick Save", hint: "Auto-sort", icon: "", color: "" },
       ...settings.pinnedDockCategories.map((c) => ({ ...c, hint: "" })),
@@ -309,8 +314,15 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
       const r = slot.getBoundingClientRect();
       return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
     })?.dataset.slot;
-  const endPointerDrag = () => {
+  // Most pages never drag a video. Keep the high-frequency pointermove
+  // listener off the window until a qualifying press.
+  const clearPress = () => {
+    if (!press) return;
     press = null;
+    win.removeEventListener("pointermove", onPointerMove, true);
+  };
+  const endPointerDrag = () => {
+    clearPress();
     if (!pointerDragging) return;
     pointerDragging = false;
     endChip(false);
@@ -319,12 +331,13 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     swallowUntil = Date.now() + 400;
   };
   const onPointerDown = (e: PointerEvent) => {
-    press = null;
+    clearPress();
     const [hit] = e.composedPath();
     const video = hit as Element | undefined;
     if (e.button !== 0 || video?.tagName !== "VIDEO" || !allowed(e) || !videoDragUrl(video, doc))
       return;
     press = { x: e.clientX, y: e.clientY, video };
+    win.addEventListener("pointermove", onPointerMove, true);
   };
   const onPointerMove = (e: PointerEvent) => {
     if (!press) return;
@@ -332,7 +345,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
       if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < POINTER_DRAG_PX) return;
       const found = payloadFromDragTarget(press.video, doc);
       if (!found) {
-        press = null;
+        clearPress();
         return;
       }
       pointerDragging = true;
@@ -350,7 +363,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
   };
   const onPointerUp = (e: PointerEvent) => {
     if (!pointerDragging) {
-      press = null;
+      clearPress();
       return;
     }
     const slot = slotAt(e.clientX, e.clientY);
@@ -363,7 +376,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
   };
   const onPointerCancel = () => {
     if (!pointerDragging) {
-      press = null;
+      clearPress();
       return;
     }
     // A native drag may take over (its dragover keeps the dock open); otherwise it closes.
@@ -384,12 +397,18 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
   // natively, and a click still opens the video. Chrome drags no link while Alt is held
   // (Alt+drag selects its text), so then the video takes presses again and the pointer
   // drag above runs instead; that drag reaches the dock only.
-  const passThrough = new Set<HTMLElement>();
+  // A feed may discard thousands of previews. Alt needs to visit the live
+  // videos, but the dock must never keep detached players (or their trees) alive.
+  const passThrough = new WeakSet<HTMLElement>();
+  const previews = new Set<WeakRef<HTMLElement>>();
+  const collected = new FinalizationRegistry<WeakRef<HTMLElement>>((ref) => previews.delete(ref));
   let altHeld = false;
   const setAltHeld = (held: boolean) => {
     if (held === altHeld) return;
     altHeld = held;
-    for (const video of passThrough) {
+    for (const ref of previews) {
+      const video = ref.deref();
+      if (!video) continue;
       if (held) video.style.removeProperty("pointer-events");
       else video.style.pointerEvents = "none";
     }
@@ -403,6 +422,9 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     // A link marked `draggable="false"` cannot drag either: keep the pointer drag there.
     if (hit.closest("a[href]")?.getAttribute("draggable") === "false") return;
     passThrough.add(hit);
+    const ref = new WeakRef(hit);
+    previews.add(ref);
+    collected.register(hit, ref);
     if (!altHeld) hit.style.pointerEvents = "none";
   };
   const onAltKey = (e: KeyboardEvent) => {
@@ -422,7 +444,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
       e.dataTransfer.setData("text/uri-list", linkUrl);
       e.dataTransfer.setData("text/plain", linkUrl);
     }
-    press = null;
+    clearPress();
     begin({ ...found, files: false });
     sendMessage({ type: "DRAG_CONTEXT", payload: found.payload }).catch(() => {});
   };
@@ -477,30 +499,34 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
 
     showToast({ text: "Saving…", tone: "busy" });
     try {
-      let payloads: CapturePayload[];
+      let results: CaptureResult[] = [];
       if (files.length) {
-        payloads = await Promise.all(
-          files
-            .filter((file) => file.size <= MAX_IMAGE_BYTES)
-            .map(async (file) => ({
-              source: "dock" as const,
-              imageDataUrl: await blobToDataUrl(file),
-              fileName: file.name,
-              targetCategoryId: categoryId,
-            })),
+        // Encode and send in the same bounded job. A large drop should never
+        // keep every file's base64 string and decoded bitmap alive together.
+        results = await mapLimit(
+          files.filter((file) => file.size <= MAX_IMAGE_BYTES),
+          3,
+          async (file) =>
+            sendMessage({
+              type: "CAPTURE_ITEM",
+              payload: {
+                source: "dock",
+                imageDataUrl: await blobToDataUrl(file),
+                fileName: file.name,
+                targetCategoryId: categoryId,
+              },
+            }),
         );
-      } else if (current?.payload) {
-        const p: CapturePayload = { ...current.payload, targetCategoryId: categoryId };
-        if (p.imageUrl) p.imageDataUrl = await readImageInPage(p.imageUrl, current.img);
-        payloads = [p];
       } else {
-        payloads = fallback ? [{ ...fallback, targetCategoryId: categoryId }] : [];
+        const source = current?.payload ?? fallback;
+        if (source) {
+          const payload = { ...source, targetCategoryId: categoryId };
+          if (payload.imageUrl)
+            payload.imageDataUrl = await readImageInPage(payload.imageUrl, current?.img);
+          results.push(await sendMessage({ type: "CAPTURE_ITEM", payload }));
+        }
       }
-      const results = payloads.length
-        ? await Promise.all(
-            payloads.map((payload) => sendMessage({ type: "CAPTURE_ITEM", payload })),
-          )
-        : [{ status: "error" as const, error: "Nothing to save in this drop" }];
+      if (!results.length) results.push({ status: "error", error: "Nothing to save in this drop" });
       showToast(summarizeResults(results, categoryName));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -533,7 +559,6 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     ["blur", onBlur, false],
     ["pointerover", onPointerOver as EventListener, true],
     ["pointerdown", onPointerDown as EventListener, true],
-    ["pointermove", onPointerMove as EventListener, true],
     ["pointerup", onPointerUp as EventListener, true],
     ["pointercancel", onPointerCancel, true],
     ["mouseup", swallowAfterDrag, true],
@@ -545,7 +570,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
     pushToast: (result) => showToast(summarizeResults([result])),
     destroy() {
       for (const [type, fn, capture] of listeners) win.removeEventListener(type, fn, capture);
-      for (const video of passThrough) video.style.removeProperty("pointer-events");
+      for (const ref of previews) ref.deref()?.style.removeProperty("pointer-events");
       unwatch();
       endPointerDrag();
       clearTimeout(idleTimer);

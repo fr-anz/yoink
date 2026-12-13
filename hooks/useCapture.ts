@@ -2,6 +2,8 @@ import { browser } from "wxt/browser";
 import { useCallback, useEffect, useState } from "react";
 
 import { captureItem, undoCapture, type CaptureDeps } from "../lib/capture";
+import { mapLimit } from "../lib/async";
+import { canEnrich } from "../lib/enrich";
 import { db } from "../lib/db";
 import { payloadsFromSnapshot, snapshotDataTransfer } from "../lib/drop";
 import { pdfSource, pdfText } from "../lib/extractors/pdf";
@@ -65,12 +67,12 @@ export function useCapture({ pasteTarget = true, sidePanel = false } = {}) {
         if (sidePanel && plain?.text && !plain.pageUrl && !plain.linkUrl && !plain.imageUrl) {
           Object.assign(plain, await activePdfContext(plain.text));
         }
-        const results = await Promise.all(
-          payloads.map((p) => captureItem({ ...p, targetCategoryId }, deps)),
+        const results = await mapLimit(payloads, 3, (p) =>
+          captureItem({ ...p, targetCategoryId }, deps),
         );
         for (const r of results) {
           // A duplicate is enriched again: re-dropping repairs an item whose first lookup failed.
-          if (r.status !== "error")
+          if (r.status !== "error" && canEnrich(r.item))
             sendMessage({ type: "ENRICH_ITEM", itemId: r.item.id }).catch(() => {});
         }
         show(summarizeResults(results));

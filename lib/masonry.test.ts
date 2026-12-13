@@ -40,6 +40,13 @@ test("visibleRange keeps cards overlapping the window, in order", () => {
   expect(visibleRange(tops, heights, 400, 500)).toEqual([]);
 });
 
+test("seeking deep in a layout includes a tall card and excludes exact boundaries", () => {
+  const heights = [1000, ...Array.from({ length: 100 }, () => 10)];
+  const { tops, maxHeight } = layoutMasonry(heights, 2, 0);
+  expect(visibleRange(tops, heights, 970, 990, maxHeight)).toEqual([0, 98, 99]);
+  expect(visibleRange(tops, heights, 1000, 1100, maxHeight)).toEqual([]);
+});
+
 const ids = (...xs: string[]) => xs.map((id) => ({ id }));
 
 test("diffIds tells a small edit from a re-filter, and ignores pure reordering", () => {

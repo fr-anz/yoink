@@ -10,7 +10,7 @@ import { readImageInPage } from "../../lib/media/fetcher";
 import { sendMessage, isMessage, type MessageResponse } from "../../lib/messages";
 
 function findImage(url: string): HTMLImageElement | undefined {
-  return Array.from(document.images).find((img) => img.currentSrc === url || img.src === url);
+  for (const img of document.images) if (img.currentSrc === url || img.src === url) return img;
 }
 
 export default defineContentScript({
@@ -50,10 +50,10 @@ export default defineContentScript({
     ui.mount();
 
     // Remember what was right-clicked so "Save Post" can read the post around it.
-    let contextTarget: Element | undefined;
+    let contextTarget: WeakRef<Element> | undefined;
     const onContextMenu = (e: MouseEvent) => {
       const [target] = e.composedPath();
-      contextTarget = target instanceof Element ? target : undefined;
+      contextTarget = target instanceof Element ? new WeakRef(target) : undefined;
     };
     window.addEventListener("contextmenu", onContextMenu, true);
     ctx.onInvalidated(() => window.removeEventListener("contextmenu", onContextMenu, true));
@@ -87,9 +87,8 @@ export default defineContentScript({
         return false;
       }
       if (message.type === "READ_CONTEXT") {
-        const context = contextTarget
-          ? liveContext(contextTarget, message.url ?? location.href)
-          : {};
+        const target = contextTarget?.deref();
+        const context = target ? liveContext(target, message.url ?? location.href) : {};
         sendResponse(context satisfies MessageResponse<"READ_CONTEXT">);
         return false;
       }

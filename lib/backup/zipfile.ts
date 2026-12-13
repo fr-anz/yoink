@@ -1,9 +1,7 @@
 import { inflateSync } from "fflate";
 
-/** A backup that cannot be read; the message is shown to the user as-is. */
-export class BackupError extends Error {
-  override name = "BackupError";
-}
+import { BackupError } from "./error";
+export { BackupError };
 
 export interface ZipEntry {
   name: string;

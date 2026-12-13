@@ -1,11 +1,11 @@
-import { Dexie, type EntityTable } from "dexie";
+import { Dexie, RangeSet, type ObservabilitySet, type EntityTable } from "dexie";
 
 import { mapLimit } from "./async";
 import { pdfKey } from "./extractors/pdf";
 import { isActive } from "./library";
 import { sha256Hex } from "./media/hash";
 import { matchesRules } from "./rules/engine";
-import { SearchIndex, type SearchSnapshot } from "./search";
+import type { SearchIndex, SearchSnapshot } from "./search";
 import { storageUsage } from "./usage";
 import type {
   AutoFilterRuleGroup,
@@ -29,7 +29,9 @@ export class VaultDB extends Dexie {
   meta!: EntityTable<MetaRecord, "key">;
 
   constructor(name = VAULT_DB_NAME) {
-    super(name);
+    // Live-query consumers treat records as immutable. Share Dexie's cached
+    // rows instead of cloning every nested item into a second vault on each update.
+    super(name, { cache: "immutable" });
     this.version(1).stores({
       items:
         "id, type, *categoryIds, domain, url, primaryMediaHash, isPinned, deletedAt, createdAt",
@@ -128,7 +130,7 @@ export async function putBlobDeduped(
   return vault.transaction("rw", vault.blobs, async () => {
     const existing = await vault.blobs.get(hash);
     if (existing) {
-      await vault.blobs.update(hash, { refCount: existing.refCount + refs });
+      await vault.blobs.put({ ...existing, refCount: existing.refCount + refs });
       return { hash, existed: true };
     }
     await vault.blobs.add({
@@ -172,7 +174,7 @@ export async function releaseBlobRef(vault: VaultDB, hash: string, count = 1): P
     const existing = await vault.blobs.get(hash);
     if (!existing) return;
     if (existing.refCount <= count) await vault.blobs.delete(hash);
-    else await vault.blobs.update(hash, { refCount: existing.refCount - count });
+    else await vault.blobs.put({ ...existing, refCount: existing.refCount - count });
   });
 }
 
@@ -189,16 +191,87 @@ export function itemBlobHashes(item: SavedItem): string[] {
 
 /** Remove an item for good and release all of its blob references. */
 export async function hardDeleteItem(vault: VaultDB, id: string): Promise<boolean> {
-  return vault.transaction("rw", vault.items, vault.blobs, async () => {
-    const item = await vault.items.get(id);
-    if (!item) return false;
-    await vault.items.delete(id);
-    // Group by hash: concurrent releases of one hash would race on read-modify-write.
-    const counts = new Map<string, number>();
-    for (const hash of itemBlobHashes(item)) counts.set(hash, (counts.get(hash) ?? 0) + 1);
-    await Promise.all(Array.from(counts, ([hash, n]) => releaseBlobRef(vault, hash, n)));
-    return true;
-  });
+  return (await hardDeleteItems(vault, [id])) > 0;
+}
+
+/**
+ * A full-table liveQuery is invalidated by every cross-context capture. Read
+ * once, then use Dexie's committed primary-key ranges to fetch just the changed
+ * rows. Coalesce writes that arrive during a read, including the initial one.
+ * Range deletes, large imports and global invalidations need a fresh snapshot.
+ */
+export function watchItems(vault: VaultDB, publish: (items: SavedItem[]) => void) {
+  const part = `idb://${vault.name}/items/`;
+  let rows: SavedItem[] = [];
+  const pending = new Set<string>();
+  let reload = true;
+  let reading = false;
+  let stopped = false;
+
+  async function refresh() {
+    if (reading || stopped) return;
+    reading = true;
+    const full = reload;
+    const keys = [...pending];
+    pending.clear();
+    reload = false;
+    try {
+      if (full) rows = await vault.items.toArray();
+      else {
+        const changes = await vault.items.bulkGet(keys);
+        // Preserve primary-key order (including ties on createdAt) and the
+        // identity of unchanged objects used by memoized cards.
+        rows = rows.slice();
+        keys.forEach((key, i) => {
+          let lo = 0;
+          let hi = rows.length;
+          while (lo < hi) {
+            const mid = Math.floor((lo + hi) / 2);
+            if (rows[mid]!.id < key) lo = mid + 1;
+            else hi = mid;
+          }
+          const found = rows[lo]?.id === key;
+          const item = changes[i];
+          if (item) rows.splice(lo, found ? 1 : 0, item);
+          else if (found) rows.splice(lo, 1);
+        });
+      }
+      if (!stopped) publish(rows);
+    } catch (error) {
+      // Retry a failed incremental read with a snapshot. If the database
+      // itself is unavailable wait for the next mutation before trying again.
+      reload = true;
+      if (full) {
+        console.error("Cannot read library", error);
+        return;
+      }
+    } finally {
+      reading = false;
+    }
+    if (reload || pending.size) void refresh();
+  }
+
+  const changed = (parts: ObservabilitySet) => {
+    const range = parts[part];
+    if (parts.all) reload = true;
+    else if (!range) return;
+    else {
+      for (const { from, to } of new RangeSet().add(range)) {
+        if (typeof from !== "string" || from !== to || pending.size >= 100) {
+          reload = true;
+          break;
+        }
+        pending.add(from);
+      }
+    }
+    if (reload || pending.size) Dexie.ignoreTransaction(() => void refresh());
+  };
+  Dexie.on.storagemutated.subscribe(changed);
+  void refresh();
+  return () => {
+    stopped = true;
+    Dexie.on.storagemutated.unsubscribe(changed);
+  };
 }
 
 /** Newest-first non-trashed items, optionally of one type. */
@@ -230,7 +303,11 @@ export async function findActiveBy(
 
 /** Restore the persisted index; callers `sync` it with the vault before searching. */
 export async function loadSearchIndex(vault: VaultDB): Promise<SearchIndex> {
-  return SearchIndex.fromSnapshot((await vault.meta.get("searchIndex"))?.value);
+  const [{ SearchIndex }, snapshot] = await Promise.all([
+    import("./search"),
+    vault.meta.get("searchIndex").catch(() => undefined),
+  ]);
+  return SearchIndex.fromSnapshot(snapshot?.value);
 }
 
 export async function saveSearchIndex(vault: VaultDB, index: SearchIndex): Promise<void> {
@@ -261,9 +338,25 @@ export function restoreItem(vault: VaultDB, id: string, now = Date.now()) {
 
 /** Permanently delete items, releasing orphaned blobs. Returns how many existed. */
 export async function hardDeleteItems(vault: VaultDB, ids: readonly string[]): Promise<number> {
-  // Each delete is its own rw transaction; IndexedDB serializes them, so shared blobs are safe.
-  const deleted = await Promise.all(ids.map((id) => hardDeleteItem(vault, id)));
-  return deleted.filter(Boolean).length;
+  // One transaction per batch, and one release per distinct hash within
+  // it. Bound outstanding blob reads even when emptying a large Trash.
+  const unique = [...new Set(ids)];
+  const batches = Array.from({ length: Math.ceil(unique.length / 50) }, (_, i) =>
+    unique.slice(i * 50, (i + 1) * 50),
+  );
+  const deleted = await mapLimit(batches, 1, (keys) =>
+    vault.transaction("rw", vault.items, vault.blobs, async () => {
+      const items = (await vault.items.bulkGet(keys)).filter((item) => item !== undefined);
+      const counts = new Map<string, number>();
+      for (const item of items) {
+        for (const hash of itemBlobHashes(item)) counts.set(hash, (counts.get(hash) ?? 0) + 1);
+      }
+      await vault.items.bulkDelete(items.map((item) => item.id));
+      await mapLimit([...counts], 8, ([hash, n]) => releaseBlobRef(vault, hash, n));
+      return items.length;
+    }),
+  );
+  return deleted.reduce((total, n) => total + n, 0);
 }
 
 /** Permanently delete everything in Trash, releasing orphaned blobs. Returns the count. */

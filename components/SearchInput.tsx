@@ -11,11 +11,13 @@ const isEditable = (target: EventTarget | null) =>
 export function SearchInput({
   value,
   onChange,
+  onFocus,
   label = "Search library",
   className = "",
 }: {
   value: string;
   onChange: (value: string) => void;
+  onFocus?: () => void;
   /** Accessible name: what the box searches. */
   label?: string;
   className?: string;
@@ -44,6 +46,7 @@ export function SearchInput({
       <input
         ref={ref}
         type="search"
+        onFocus={onFocus}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {

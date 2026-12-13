@@ -18,6 +18,7 @@ import { button } from "../../components/ui/styles";
 import { LibraryCanvas } from "../../components/views/VirtualViews";
 import { useCapture } from "../../hooks/useCapture";
 import { usePresence } from "../../hooks/usePresence";
+import { useItems } from "../../hooks/useItems";
 import { useSearch } from "../../hooks/useSearch";
 import { useSettings } from "../../hooks/useSettings";
 import { db, listCategories } from "../../lib/db";
@@ -26,7 +27,7 @@ import {
   countItems,
   emptyCounts,
   filterAndSort,
-  matchesQuery,
+  inView,
   type LibraryView,
 } from "../../lib/library";
 import { sendMessage } from "../../lib/messages";
@@ -53,8 +54,8 @@ export function App() {
 
   const key = `${view.kind}:${view.id}:${types.join()}`;
   const categories = useLiveQuery(() => listCategories(db), []) ?? NO_CATEGORIES;
-  const all = useLiveQuery(() => db.items.toArray(), []);
-  const rank = useSearch(all, query);
+  const all = useItems();
+  const { rank, prepareSearch } = useSearch(all, query);
   const items = useMemo(
     () => all && filterAndSort(all, { view, types, sort: "newest" }, rank),
     [all, view, types, rank],
@@ -64,8 +65,7 @@ export function App() {
   const typeCounts = useMemo(() => {
     const out = Object.fromEntries(ITEM_TYPES.map((t) => [t, 0])) as Record<ItemType, number>;
     for (const item of all ?? []) {
-      if ((!rank || rank.has(item.id)) && matchesQuery(item, { view, types: [], sort: "newest" }))
-        out[item.type]++;
+      if ((!rank || rank.has(item.id)) && inView(item, view)) out[item.type]++;
     }
     return out;
   }, [all, view, rank]);
@@ -161,6 +161,7 @@ export function App() {
       </div>
 
       <SearchInput
+        onFocus={prepareSearch}
         value={search}
         onChange={(q) => {
           setSearch(q);

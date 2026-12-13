@@ -4,7 +4,7 @@ import { defineBackground } from "wxt/utils/define-background";
 import { captureItem, undoCapture, type CaptureDeps } from "../lib/capture";
 import { db, requestPersistentStorage } from "../lib/db";
 import { bufferDragContext } from "../lib/dragContext";
-import { enrichItem, type EnrichDeps } from "../lib/enrich";
+import { canEnrich, enrichItem, type EnrichDeps } from "../lib/enrich";
 import { fetchLinkMetadata } from "../lib/extractors/og";
 import { pdfSource } from "../lib/extractors/pdf";
 import { POST_PAGE_PATTERNS } from "../lib/extractors/posts";
@@ -117,7 +117,8 @@ async function askTab<T extends MessageType>(
  */
 async function captureAndEnrich(payload: CapturePayload): Promise<CaptureResult> {
   const result = await captureItem(payload, deps);
-  if (result.status !== "error") void enrichItem(result.item.id, enrichDeps).catch(() => {});
+  if (result.status !== "error" && canEnrich(result.item))
+    void enrichItem(result.item.id, enrichDeps).catch(() => {});
   return result;
 }
 
