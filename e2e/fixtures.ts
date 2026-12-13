@@ -69,6 +69,8 @@ export function startServer() {
     fetch(req): Response {
       const url = new URL(req.url);
       switch (url.pathname) {
+        case "/sample.pdf":
+          return new Response(samplePdf(), { headers: { "content-type": "application/pdf" } });
         case "/page":
           return new Response(pageHtml(server.port!), {
             headers: { "content-type": "text/html" },
@@ -125,4 +127,31 @@ function pageHtml(port: number) {
     zone.addEventListener("drop", (e) => e.preventDefault());
   </script>
 </body></html>`;
+}
+
+// ASCII only, so string offsets are also byte offsets in the cross-reference table.
+function samplePdf() {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  for (const line of ["First page introduction", "Second page passage"]) {
+    const stream = `BT /F1 24 Tf 72 620 Td (${line}) Tj ET\n`;
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${objects.length + 2} 0 R >>`,
+      `<< /Length ${stream.length} >>\nstream\n${stream}endstream`,
+    );
+  }
+  let pdf = "%PDF-1.4\n";
+  const offsets = objects.map((obj, i) => {
+    const offset = pdf.length;
+    pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`;
+    return `${String(offset).padStart(10, "0")} 00000 n \n`;
+  });
+  const size = objects.length + 1;
+  return (
+    pdf +
+    `xref\n0 ${size}\n0000000000 65535 f \n${offsets.join("")}trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`
+  );
 }

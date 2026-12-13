@@ -139,6 +139,11 @@ function watchExtensionPage(p: Page) {
   });
 }
 
+const viewer = (p: Page) =>
+  p
+    .frames()
+    .find((f) => f.url().startsWith("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/"));
+
 beforeAll(async () => {
   mkdirSync(ARTIFACTS, { recursive: true });
   site = startServer();
@@ -1225,6 +1230,48 @@ describe("release hardening", () => {
         return (await api.declarativeNetRequest.getSessionRules()).length;
       }),
     ).toBe(0);
+  });
+
+  test("copy a real PDF selection into the side panel and reopen page two", async () => {
+    const url = new URL("/sample.pdf", site.pageUrl).href;
+    const panel = await ctx.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+    await panel.locator("main").waitFor();
+    const pdf = await ctx.newPage();
+    await ctx.grantPermissions(["clipboard-read", "clipboard-write"], {
+      origin: new URL(url).origin,
+    });
+    await pdf.goto(url + "#page=2");
+    await expectEventually(() => Boolean(viewer(pdf)));
+    await viewer(pdf)!.locator("#pageSelector").waitFor();
+    await pdf.waitForTimeout(650);
+    expect(await viewer(pdf)!.locator("#pageSelector").inputValue()).toBe("2");
+    await pdf.mouse.click(470, 275, { clickCount: 3 });
+    await pdf.keyboard.press("Control+c");
+    await pdf.waitForFunction(
+      async () => (await navigator.clipboard.readText()).trim() === "Second page passage",
+      undefined,
+      { timeout: 4000 },
+    );
+    const line = await pdf.evaluate(() => navigator.clipboard.readText());
+    // Playwright hosts the panel in a background tab so the PDF remains the active source.
+    await panel.evaluate((text) => {
+      const dt = new DataTransfer();
+      dt.setData("text/plain", text);
+      document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true }));
+    }, line);
+    const row = panel.locator("article").filter({ hasText: "p. 2 · Second page passage" });
+    await row.waitFor({ timeout: 5000 });
+    const opened = ctx.waitForEvent("page");
+    await row.click();
+    const result = await opened;
+    await result.waitForURL(url + "#page=2:~:text=Second%20page%20passage");
+    await expectEventually(() => Boolean(viewer(result)));
+    await viewer(result)!.locator("#pageSelector").waitFor();
+    await result.waitForTimeout(650);
+    expect(await viewer(result)!.locator("#pageSelector").inputValue()).toBe("2");
+    await result.screenshot({ path: `${ARTIFACTS}/pdf-passage.png` });
+    await Promise.all([result.close(), pdf.close(), panel.close(), ctx.clearPermissions()]);
   });
 
   test("no uncaught errors or CSP violations in any extension page during the run", () => {

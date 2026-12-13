@@ -73,3 +73,16 @@ export function domainOf(input: string | undefined): string | undefined {
     ?.hostname.toLowerCase()
     .replace(/^www\./, "");
 }
+
+/** Only local PDF paths may cross the file: boundary. Exclude UNC/network paths. */
+export function parseSourceUrl(input: string | undefined): URL | undefined {
+  if (!input || !/^file:\/\/\/[^/\\]/i.test(input)) return parseHttpUrl(input);
+  const url = URL.parse(input);
+  if (!url || url.host || !/\.pdf$/i.test(url.pathname)) return undefined;
+  try {
+    if (/^[/\\]{2}/.test(decodeURIComponent(url.pathname))) return undefined;
+    return url;
+  } catch {
+    return undefined;
+  }
+}

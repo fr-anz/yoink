@@ -1,6 +1,7 @@
 import { Dexie, type EntityTable } from "dexie";
 
 import { mapLimit } from "./async";
+import { pdfKey } from "./extractors/pdf";
 import { isActive } from "./library";
 import { sha256Hex } from "./media/hash";
 import { matchesRules } from "./rules/engine";
@@ -215,8 +216,13 @@ export async function findActiveBy(
   vault: VaultDB,
   field: "url" | "primaryMediaHash",
   value: string,
+  passage?: string,
 ): Promise<SavedItem | undefined> {
-  return vault.items.where(field).equals(value).filter(isActive).first();
+  return vault.items
+    .where(field)
+    .equals(value)
+    .filter((i) => isActive(i) && (field !== "url" || pdfKey(i) === passage))
+    .first();
 }
 
 // ---------------------------------------------------------------------------

@@ -9,7 +9,12 @@ import { Favicon } from "./LinkCard";
 export function rowSubtitle(item: SavedItem): string {
   switch (item.type) {
     case "quote":
-      return item.quoteMeta?.text ?? "";
+      return [
+        item.quoteMeta?.pdf?.pageNumber && `p. ${item.quoteMeta.pdf.pageNumber}`,
+        item.quoteMeta?.text,
+      ]
+        .filter(Boolean)
+        .join(" · ");
     case "post":
       return [
         item.postMeta && PLATFORM_LABELS[item.postMeta.platform],

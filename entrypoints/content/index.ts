@@ -4,9 +4,10 @@ import { defineContentScript } from "wxt/utils/define-content-script";
 
 import { createDock, type Dock } from "./dock";
 import "./dock.css";
+import { passageRange, pdfSelection } from "../../lib/extractors/pdf";
 import { liveContext } from "../../lib/extractors/drag";
 import { readImageInPage } from "../../lib/media/fetcher";
-import { isMessage, type MessageResponse } from "../../lib/messages";
+import { sendMessage, isMessage, type MessageResponse } from "../../lib/messages";
 
 function findImage(url: string): HTMLImageElement | undefined {
   return Array.from(document.images).find((img) => img.currentSrc === url || img.src === url);
@@ -14,8 +15,29 @@ function findImage(url: string): HTMLImageElement | undefined {
 
 export default defineContentScript({
   matches: ["<all_urls>"],
+  allFrames: true,
   cssInjectionMode: "ui",
   async main(ctx) {
+    if (window !== window.top) {
+      // Embedded viewers can supply context without mounting another dock in every iframe.
+      browser.runtime.onMessage.addListener((message, _sender, reply) => {
+        if (isMessage(message) && message.type === "READ_PDF") reply(pdfSelection(document) ?? {});
+        return false;
+      });
+      ctx.addEventListener(
+        window,
+        "dragstart",
+        () => {
+          const pdf = pdfSelection(document);
+          if (pdf?.text)
+            void sendMessage({ type: "DRAG_CONTEXT", payload: { source: "dock", ...pdf } }).catch(
+              () => {},
+            );
+        },
+        true,
+      );
+      return;
+    }
     const ui = await createShadowRootUi<Dock>(ctx, {
       name: "yoink-dock",
       position: "inline",
@@ -41,6 +63,27 @@ export default defineContentScript({
       if (message.type === "SHOW_TOAST") {
         ui.mounted?.pushToast(message.result);
         sendResponse({ ok: true } satisfies MessageResponse<"SHOW_TOAST">);
+        return false;
+      }
+      if (message.type === "HIGHLIGHT_PDF") {
+        const page =
+          location.href.split("#")[0] === message.url
+            ? document.querySelector(`.page[data-page-number="${message.pageNumber}"]`)
+            : null;
+        const layer = page?.querySelector(".textLayer");
+        if (!layer) page?.scrollIntoView({ block: "center" });
+        const range = layer && passageRange(layer, message.text, message.textOffset);
+        if (range) {
+          const selection = document.getSelection();
+          selection?.removeAllRanges();
+          selection?.addRange(range);
+          range.startContainer.parentElement?.scrollIntoView({ block: "center" });
+        }
+        sendResponse({ ok: Boolean(range) });
+        return false;
+      }
+      if (message.type === "READ_PDF") {
+        sendResponse(pdfSelection(document) ?? {});
         return false;
       }
       if (message.type === "READ_CONTEXT") {

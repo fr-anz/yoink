@@ -1,13 +1,15 @@
+import { browser } from "wxt/browser";
 import { useCallback, useEffect, useState } from "react";
 
 import { captureItem, undoCapture, type CaptureDeps } from "../lib/capture";
 import { db } from "../lib/db";
 import { payloadsFromSnapshot, snapshotDataTransfer } from "../lib/drop";
+import { pdfSource, pdfText } from "../lib/extractors/pdf";
 import { summarizeResults, type Notice } from "../lib/labels";
 import { getSettings } from "../lib/settings";
 import { loadImageBlob } from "../lib/media/fetcher";
 import { makeThumbnail } from "../lib/media/thumbnail";
-import { sendMessage } from "../lib/messages";
+import { sendMessage, sendTabMessage } from "../lib/messages";
 
 const deps: CaptureDeps = {
   vault: db,
@@ -25,12 +27,22 @@ let statusSeq = 0;
 
 type Snapshot = ReturnType<typeof snapshotDataTransfer>;
 
+/** Native PDF drags and clipboard text have no source URL. Use the tab beside the panel. */
+async function activePdfContext(text: string) {
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+  if (tab?.id === undefined) return;
+  const selection = await sendTabMessage(tab.id, { type: "READ_PDF" }, 0).catch(() => undefined);
+  if (selection?.text && pdfText(selection.text) !== pdfText(text)) return;
+  const context = selection?.pdf ? selection : pdfSource([tab.url], tab.title);
+  if (context) return { pageTitle: tab.title, ...context };
+}
+
 /**
  * Capture drops and pastes inside an extension page (Side Panel, Dashboard).
  * Saves run in-page; link enrichment is handed to the background worker so it
  * finishes even if this page closes.
  */
-export function useCapture({ pasteTarget = true } = {}) {
+export function useCapture({ pasteTarget = true, sidePanel = false } = {}) {
   const [status, setStatus] = useState<Status | null>(null);
   const show = useCallback((notice: Notice) => setStatus({ ...notice, id: ++statusSeq }), []);
 
@@ -49,6 +61,10 @@ export function useCapture({ pasteTarget = true } = {}) {
           show({ text: "Nothing to save in this drop", tone: "error" });
           return;
         }
+        const plain = payloads[0];
+        if (sidePanel && plain?.text && !plain.pageUrl && !plain.linkUrl && !plain.imageUrl) {
+          Object.assign(plain, await activePdfContext(plain.text));
+        }
         const results = await Promise.all(
           payloads.map((p) => captureItem({ ...p, targetCategoryId }, deps)),
         );
@@ -62,7 +78,7 @@ export function useCapture({ pasteTarget = true } = {}) {
         revoke();
       }
     },
-    [show],
+    [show, sidePanel],
   );
 
   useEffect(() => {

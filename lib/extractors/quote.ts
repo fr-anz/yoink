@@ -1,4 +1,5 @@
-import { parseHttpUrl } from "../classifier/url";
+import { pdfPage } from "./pdf";
+import { parseSourceUrl } from "../classifier/url";
 
 /** Quotes up to this many words are linked whole; longer ones use `start,end`. */
 const MAX_EXACT_WORDS = 10;
@@ -17,10 +18,12 @@ export function encodeFragmentTerm(term: string): string {
 export function buildTextFragmentUrl(
   pageUrl: string | undefined,
   text: string,
+  pageNumber?: number,
 ): string | undefined {
-  const url = parseHttpUrl(pageUrl);
+  const url = parseSourceUrl(pageUrl);
   const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
   if (!url || !words.length) return undefined;
+  const page = pageNumber ?? pdfPage(url);
   url.hash = "";
   const directive =
     words.length <= MAX_EXACT_WORDS
@@ -28,5 +31,5 @@ export function buildTextFragmentUrl(
       : `${encodeFragmentTerm(words.slice(0, EDGE_WORDS).join(" "))},${encodeFragmentTerm(
           words.slice(-EDGE_WORDS).join(" "),
         )}`;
-  return `${url.href}#:~:text=${directive}`;
+  return `${url.href}#${page ? `page=${page}` : ""}:~:text=${directive}`;
 }

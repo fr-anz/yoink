@@ -1,5 +1,6 @@
 import { browser } from "wxt/browser";
 
+import { pdfText } from "./extractors/pdf";
 import type { CapturePayload } from "../types/vault";
 
 const KEY = "dragContext";
@@ -39,5 +40,6 @@ export function matchesDrop(payload: CapturePayload, dropped: { urls: string[]; 
   const candidates = new Set([payload.imageUrl, payload.linkUrl].filter(Boolean));
   if (dropped.urls.some((u) => candidates.has(u))) return true;
   const text = dropped.text?.trim();
+  if (payload.pdf && text && payload.text) return pdfText(text) === pdfText(payload.text);
   return Boolean(text && payload.text && payload.text.trim() === text);
 }

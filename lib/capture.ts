@@ -7,6 +7,7 @@ import {
   vaultStats,
   type VaultDB,
 } from "./db";
+import { pdfKey } from "./extractors/pdf";
 import { sha256Hex } from "./media/hash";
 import type { ThumbnailResult } from "./media/thumbnail";
 import { matchingCategories } from "./rules/engine";
@@ -200,8 +201,9 @@ export async function captureItem(
     };
 
     if (!imageSource) {
-      const key = urlDedupeKey(item.type, item.url);
-      const existing = key ? await findActiveBy(vault, "url", key) : undefined;
+      const passage = pdfKey(item);
+      const key = passage ? item.url : urlDedupeKey(item.type, item.url);
+      const existing = key ? await findActiveBy(vault, "url", key, passage) : undefined;
       if (existing) {
         return {
           status: "duplicate",

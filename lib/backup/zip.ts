@@ -2,6 +2,7 @@ import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
 
 import { mapLimit } from "../async";
 import { itemBlobHashes, listCategories, storeBlobRefs, type VaultDB } from "../db";
+import { pdfKey } from "../extractors/pdf";
 import { isActive } from "../library";
 import { sha256Hex } from "../media/hash";
 import { extensionForMime } from "../media/mime";
@@ -204,7 +205,7 @@ export async function importVault(
   const byUrl = new Map<string, SavedItem>();
   for (const item of existingItems.filter(isActive)) {
     if (item.primaryMediaHash) byMedia.set(item.primaryMediaHash, item);
-    if (item.url) byUrl.set(item.url, item);
+    if (item.url) byUrl.set(pdfKey(item) ?? item.url, item);
   }
   const newItems: SavedItem[] = [];
   const merged = new Map<string, string[]>();
@@ -215,7 +216,7 @@ export async function importVault(
       byId.get(raw.id) ??
       (isActive(raw)
         ? (raw.primaryMediaHash && byMedia.get(raw.primaryMediaHash)) ||
-          (raw.url && byUrl.get(raw.url)) ||
+          (raw.url && byUrl.get(pdfKey(raw) ?? raw.url)) ||
           undefined
         : undefined);
     if (twin) {
@@ -227,6 +228,8 @@ export async function importVault(
     }
     const item = { ...raw, categoryIds };
     byId.set(item.id, item);
+    const key = pdfKey(item);
+    if (key && isActive(item)) byUrl.set(key, item);
     newItems.push(item);
   }
 

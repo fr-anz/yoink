@@ -277,3 +277,28 @@ test("backups made before the rename to yoink! still import", async () => {
 test("backup file names carry the export date", () => {
   expect(backupFileName(Date.UTC(2026, 10, 27, 12))).toBe("vault-backup-2026-11-27.zip");
 });
+
+const quote = (id: string, text: string): SavedItem => ({
+  ...base,
+  id,
+  type: "quote",
+  title: "Book",
+  url: "file:///book.pdf",
+  quoteMeta: { text, pdf: { pageNumber: 3 } },
+});
+
+test("PDF import preserves different passages and rejects unsafe destinations", async () => {
+  const source = freshVault(),
+    target = freshVault();
+  await source.items.bulkAdd([quote("a", "First"), quote("b", "Second")]);
+  await target.items.add(quote("existing", "First"));
+  const zip = await exportVault(source, SETTINGS);
+  expect(await importVault(target, zip)).toMatchObject({ itemsAdded: 1, itemsSkipped: 1 });
+  expect((await target.items.get("b"))?.quoteMeta?.pdf?.pageNumber).toBe(3);
+  const malicious = await tamper(zip, (f) => {
+    const json = JSON.parse(new TextDecoder().decode(f["vault.json"]));
+    json.items[0].quoteMeta.textFragmentUrl = "javascript:alert(1)";
+    f["vault.json"] = strToU8(JSON.stringify(json));
+  });
+  await expect(importVault(target, malicious)).rejects.toThrow(/invalid item/);
+});

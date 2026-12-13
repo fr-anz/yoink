@@ -44,7 +44,7 @@ export function App() {
   const [types, setTypes] = useState<ItemType[]>([]);
   const [dragging, setDragging] = useState(false);
   const scrollRef = useRef<HTMLElement>(null);
-  const { status, show, capture, undo, dismiss } = useCapture();
+  const { status, show, capture, undo, dismiss } = useCapture({ sidePanel: true });
   const toast = usePresence(status);
   const [{ hiddenTypes }] = useSettings();
 
@@ -86,7 +86,7 @@ export function App() {
   const ctx = useMemo<CardContext>(
     () => ({
       categories,
-      onOpen: (item: SavedItem) => openInNewTab(openUrlFor(item)),
+      onOpen: (item: SavedItem) => openInNewTab(openUrlFor(item), item.quoteMeta),
       notify: show,
     }),
     [categories, show],

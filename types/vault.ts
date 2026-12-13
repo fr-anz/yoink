@@ -13,6 +13,12 @@ export type PostPlatform =
 
 export type VideoPlatform = "youtube" | "vimeo" | "tiktok" | "twitch" | "loom" | "other";
 
+export interface PdfLocation {
+  pageNumber?: number;
+  /** In a selectable web viewer, UTF-16 offset within the first page, excluding whitespace. */
+  textOffset?: number;
+}
+
 export interface SavedItem {
   id: string;
   type: ItemType;
@@ -61,6 +67,7 @@ export interface SavedItem {
   quoteMeta?: {
     text: string;
     textFragmentUrl?: string;
+    pdf?: PdfLocation;
   };
 
   createdAt: number;
@@ -171,6 +178,7 @@ export interface CapturePayload {
   /** Selected text. */
   text?: string;
   pageUrl?: string;
+  pdf?: PdfLocation;
   pageTitle?: string;
   /** Drop target category from the dock or context menu. */
   targetCategoryId?: string;
