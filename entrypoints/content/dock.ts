@@ -1,6 +1,6 @@
 import { mapLimit } from "../../lib/async";
 import { icon } from "./icons";
-import { hasFiles, imageFiles, payloadFromDragTarget } from "../../lib/extractors/drag";
+import { dragSource, hasFiles, imageFiles, payloadFromDragTarget } from "../../lib/extractors/drag";
 import { previewLink } from "../../lib/extractors/video";
 import { videoDragUrl } from "../../lib/extractors/video";
 import { summarizeResults, type Notice } from "../../lib/labels";
@@ -306,6 +306,8 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
   // (never on its controls, which sit above it) followed by a short move runs a
   // pointer-driven drag onto the dock instead. A plain click still reaches the player.
   let press: { x: number; y: number; video: Element } | null = null;
+  /** Last pressed node: Firefox starts a linked image's drag on the link, not the image. */
+  let pressed: WeakRef<EventTarget> | undefined;
   let pointerDragging = false;
   let swallowUntil = 0;
   let savedCursor = "";
@@ -333,6 +335,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
   const onPointerDown = (e: PointerEvent) => {
     clearPress();
     const [hit] = e.composedPath();
+    pressed = hit && new WeakRef(hit);
     const video = hit as Element | undefined;
     if (e.button !== 0 || video?.tagName !== "VIDEO" || !allowed(e) || !videoDragUrl(video, doc))
       return;
@@ -436,7 +439,7 @@ export function createDock(container: HTMLElement, host: HTMLElement, win: Windo
   const onDragStart = (e: DragEvent) => {
     const path = e.composedPath();
     if (!allowed(e) || path.includes(host)) return;
-    const found = payloadFromDragTarget(path[0], doc);
+    const found = payloadFromDragTarget(dragSource(path[0], pressed?.deref()), doc);
     if (!found) return;
     // A dragged video carries no data of its own; give drops elsewhere (Side Panel, other apps) the URL.
     const { linkUrl } = found.payload;
