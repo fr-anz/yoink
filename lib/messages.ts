@@ -1,5 +1,6 @@
 import { browser } from "wxt/browser";
 
+import type { PdfSelection } from "./extractors/pdf";
 import type { CapturePayload, CaptureResult } from "../types/vault";
 
 /** Request → response shapes for every runtime/tab message. */
@@ -21,6 +22,11 @@ export interface MessageMap {
   READ_IMAGE: { req: { url: string }; res: { dataUrl?: string } };
   /** background → content: show the save toast for a context-menu capture. */
   SHOW_TOAST: { req: { result: CaptureResult }; res: { ok: boolean } };
+  HIGHLIGHT_PDF: {
+    req: { url: string; text: string; pageNumber: number; textOffset: number };
+    res: { ok: boolean };
+  };
+  READ_PDF: { req: {}; res: PdfSelection };
   /** background → content: live-DOM post/video around the last right-clicked node. */
   READ_CONTEXT: { req: { url?: string }; res: Pick<CapturePayload, "post" | "video"> };
   /** extension page → background: fetch page metadata for a saved item (async, best-effort). */

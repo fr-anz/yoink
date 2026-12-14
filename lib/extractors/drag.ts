@@ -1,3 +1,4 @@
+import { pdfSelection } from "./pdf";
 import { bestImageSrc } from "./dom";
 import { extractPost } from "./posts";
 import { extractVideo, videoDragUrl } from "./video";
@@ -42,6 +43,8 @@ export function payloadFromDragTarget(
   const selection = doc.getSelection();
   const text = selection?.toString().trim();
   if (text && target instanceof Node && selection?.containsNode(target, true)) {
+    const pdf = pdfSelection(doc);
+    if (pdf) return { payload: { ...page, ...pdf, text } };
     return { payload: { ...page, text, ...liveContext(el, page.pageUrl, doc) } };
   }
 

@@ -1,4 +1,5 @@
 import { ITEM_TYPES, type AppSettings, type SavedItem, type UserCategory } from "../../types/vault";
+import { parseHttpUrl, parseSourceUrl } from "../classifier/url";
 import { BackupError } from "./zipfile";
 
 export const VAULT_FORMAT = "yoink-vault";
@@ -51,6 +52,23 @@ function validItem(v: unknown): v is SavedItem {
   const post = v.postMeta;
   const quote = v.quoteMeta;
   const image = v.imageMeta;
+  const pdf = isObj(quote) ? quote.pdf : undefined;
+  if (
+    pdf !== undefined &&
+    (v.type !== "quote" ||
+      !isObj(pdf) ||
+      (pdf.pageNumber !== undefined &&
+        (!isNum(pdf.pageNumber) || !Number.isSafeInteger(pdf.pageNumber) || pdf.pageNumber < 1)) ||
+      (pdf.textOffset !== undefined &&
+        (!isNum(pdf.textOffset) ||
+          !Number.isSafeInteger(pdf.textOffset) ||
+          pdf.textOffset < 0 ||
+          pdf.pageNumber === undefined)))
+  )
+    return false;
+  const validUrl = (value: unknown) =>
+    value === undefined ||
+    (isStr(value) && Boolean(pdf ? parseSourceUrl(value) : parseHttpUrl(value)));
   return (
     isStr(v.id) &&
     v.id.length > 0 &&
@@ -62,9 +80,9 @@ function validItem(v: unknown): v is SavedItem {
     (v.deletedAt == null || isNum(v.deletedAt)) &&
     isNum(v.createdAt) &&
     isNum(v.updatedAt) &&
-    [v.url, v.domain, v.userNotes, v.description, v.sourcePageUrl, v.sourcePageTitle].every(
-      isOptStr,
-    ) &&
+    validUrl(v.url) &&
+    validUrl(v.sourcePageUrl) &&
+    [v.domain, v.userNotes, v.description, v.sourcePageTitle].every(isOptStr) &&
     [v.primaryMediaHash, v.thumbnailHash, v.faviconHash].every(isOptHash) &&
     (post === undefined ||
       (isObj(post) &&
@@ -72,7 +90,8 @@ function validItem(v: unknown): v is SavedItem {
         isOptHash(post.authorAvatarHash) &&
         Array.isArray(post.attachmentHashes) &&
         post.attachmentHashes.every(isHash))) &&
-    (quote === undefined || (isObj(quote) && isStr(quote.text))) &&
+    (quote === undefined ||
+      (isObj(quote) && isStr(quote.text) && validUrl(quote.textFragmentUrl))) &&
     (image === undefined || (isObj(image) && isNum(image.width) && isNum(image.height)))
   );
 }

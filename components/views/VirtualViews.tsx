@@ -1,5 +1,12 @@
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 
 import { diffIds, layoutMasonry, visibleRange } from "../../lib/masonry";
 import type { SavedItem } from "../../types/vault";
@@ -7,6 +14,9 @@ import type { CardContext } from "../cards/CardActions";
 import { ItemCard } from "../cards/ItemCard";
 import { imageRatio } from "../../lib/display";
 import { ItemRow } from "../cards/ItemRow";
+
+const Card = memo(ItemCard);
+const Row = memo(ItemRow);
 
 const GAP = 14;
 const PAD = 20;
@@ -36,7 +46,7 @@ const columnsFor = (width: number, min: number) =>
 function estimateHeight(item: SavedItem, colWidth: number): number {
   switch (item.type) {
     case "image":
-      return Math.round(colWidth * imageRatio(item.imageMeta));
+      return colWidth * imageRatio(item.imageMeta);
     case "post":
       return 160 + (item.postMeta?.attachmentHashes.length ? colWidth : 0);
     case "quote":
@@ -163,7 +173,13 @@ function MasonryView({ items, scrollRef, ctx, minColumnWidth = MIN_MASONRY_COL }
     [items, colWidth, sizes],
   );
   const layout = useMemo(() => layoutMasonry(heights, lanes, GAP), [heights, lanes]);
-  const visible = visibleRange(layout.tops, heights, win.from - PAD, win.to - PAD);
+  const visible = visibleRange(
+    layout.tops,
+    heights,
+    win.from - PAD,
+    win.to - PAD,
+    layout.maxHeight,
+  );
 
   return (
     <div ref={ref} className="relative mx-5" style={{ height: layout.height + PAD * 2 }}>
@@ -172,7 +188,7 @@ function MasonryView({ items, scrollRef, ctx, minColumnWidth = MIN_MASONRY_COL }
         return (
           <div
             key={item.id}
-            ref={measure}
+            ref={item.type === "image" ? undefined : measure}
             data-id={item.id}
             data-index={i}
             className="absolute top-0 left-0"
@@ -184,7 +200,7 @@ function MasonryView({ items, scrollRef, ctx, minColumnWidth = MIN_MASONRY_COL }
           >
             {/* The rise runs on an inner box: the wrapper's transform is its position. */}
             <div className={motion.entering.has(item.id) ? "animate-rise" : undefined}>
-              <ItemCard item={item} ctx={ctx} />
+              <Card item={item} ctx={ctx} />
             </div>
           </div>
         );
@@ -195,30 +211,29 @@ function MasonryView({ items, scrollRef, ctx, minColumnWidth = MIN_MASONRY_COL }
 
 /** Virtualized compact list with fixed row height. */
 function ListView({ items, scrollRef, ctx }: ViewProps) {
-  const virtualizer = useVirtualizer({
-    count: items.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
-    getItemKey: (i) => items[i]?.id ?? i,
-    paddingStart: PAD / 2,
-    paddingEnd: PAD,
-    overscan: 10,
-  });
+  const ref = useRef<HTMLDivElement>(null);
+  const { from, to } = useRenderWindow(scrollRef, ref);
+  const inset = PAD / 2;
+  const first = Math.max(0, Math.floor((from - inset) / ROW_HEIGHT));
+  const end = Math.max(first, Math.ceil((to - inset) / ROW_HEIGHT));
   return (
-    <div className="relative mx-3" style={{ height: virtualizer.getTotalSize() }}>
-      {virtualizer.getVirtualItems().map((v) => {
-        const item = items[v.index];
-        if (!item) return null;
-        return (
-          <div
-            key={v.key}
-            className="absolute top-0 w-full py-0.5"
-            style={{ height: ROW_HEIGHT, transform: `translateY(${v.start}px)` }}
-          >
-            <ItemRow item={item} ctx={ctx} />
-          </div>
-        );
-      })}
+    <div
+      ref={ref}
+      className="relative mx-3"
+      style={{ height: inset + items.length * ROW_HEIGHT + PAD }}
+    >
+      {items.slice(first, end).map((item, i) => (
+        <div
+          key={item.id}
+          className="absolute top-0 w-full py-0.5"
+          style={{
+            height: ROW_HEIGHT,
+            transform: `translateY(${inset + (first + i) * ROW_HEIGHT}px)`,
+          }}
+        >
+          <Row item={item} ctx={ctx} />
+        </div>
+      ))}
     </div>
   );
 }

@@ -20,7 +20,8 @@ export interface EnrichDeps extends Pick<
   now?: () => number;
 }
 
-const ENRICHABLE = new Set<SavedItem["type"]>(["link", "video", "post"]);
+export const canEnrich = (item: SavedItem) =>
+  Boolean(item.url) && (item.type === "link" || item.type === "video" || item.type === "post");
 
 /**
  * Fill in what a URL-only save lacks: page title, description, video
@@ -33,7 +34,7 @@ export async function enrichItem(itemId: string, deps: EnrichDeps): Promise<bool
   const { vault, loadImage, makeThumbnail, fetchMetadata, now = Date.now } = deps;
   const item = await vault.items.get(itemId);
   const url = parseHttpUrl(item?.url);
-  if (!item || !url || !ENRICHABLE.has(item.type)) return false;
+  if (!item || !url || !canEnrich(item)) return false;
 
   const meta = (await fetchMetadata(url.href)) ?? {};
   // At the storage limit, only text is filled in.

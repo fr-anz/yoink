@@ -172,6 +172,17 @@ async function seed(page: Page) {
 
 const firstCard = (page: Page) => page.getByRole("article").first().waitFor({ timeout: 60_000 });
 
+/** Retained JS heap after collection, excluding decoded images and other native memory. */
+async function retainedHeap(page: Page) {
+  const session = await ctx.newCDPSession(page);
+  try {
+    await session.send("HeapProfiler.collectGarbage");
+    return (await session.send("Runtime.getHeapUsage")).usedSize;
+  } finally {
+    await session.detach();
+  }
+}
+
 beforeAll(async () => {
   mkdirSync(ARTIFACTS, { recursive: true });
   ctx = await chromium.launchPersistentContext("", {
@@ -190,13 +201,53 @@ beforeAll(async () => {
   await seed(dash);
 });
 
+test("the dock releases detached video previews on a scrolling feed", async () => {
+  const tab = await ctx.newPage();
+  await tab.route("https://example.test/", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<body></body>" }),
+  );
+  await tab.goto("https://example.test/");
+  await tab.locator("yoink-dock").waitFor({ state: "attached" });
+  const session = await ctx.newCDPSession(tab);
+  try {
+    report.idleTabHeapBytes = await retainedHeap(tab);
+    const before = (await session.send("Memory.getDOMCounters")).nodes;
+    const handled = await tab.evaluate(() => {
+      let count = 0;
+      for (let i = 0; i < 200; i++) {
+        const link = document.createElement("a");
+        link.href = "https://www.youtube.com/watch?v=nYxC9j1Bnrw";
+        const video = document.createElement("video");
+        link.append(video);
+        document.body.append(link);
+        video.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, composed: true }));
+        if (video.style.pointerEvents === "none") count++;
+        link.remove();
+      }
+      return count;
+    });
+    expect(handled).toBe(200);
+    // Allow queued media events and weak-reference cleanup to finish.
+    await tab.waitForTimeout(500);
+    await session.send("HeapProfiler.collectGarbage");
+    await tab.waitForTimeout(100);
+    await session.send("HeapProfiler.collectGarbage");
+    const after = (await session.send("Memory.getDOMCounters")).nodes;
+    report.previewDomNodes = { before, after };
+    expect(after - before).toBeLessThan(100);
+  } finally {
+    await session.detach();
+    await tab.close();
+  }
+});
+
 afterAll(async () => {
   writeFileSync(`${ARTIFACTS}/scale-report.json`, `${JSON.stringify(report, null, 2)}\n`);
   console.log(JSON.stringify(report, null, 2));
   await ctx?.close();
 });
 
-test("Dashboard opens 5,000 items (cold index, then from the saved snapshot)", async () => {
+test("Dashboard opens 5,000 items on first navigation and reload", async () => {
   let t = performance.now();
   await dash.goto(dashboardUrl);
   await firstCard(dash);
@@ -207,7 +258,8 @@ test("Dashboard opens 5,000 items (cold index, then from the saved snapshot)", a
   // Counts are locale-formatted ("5,000"); compare the digits.
   expect((await all.textContent())?.replace(/\D/g, "")).toBe(String(IMAGES + OTHERS));
 
-  await dash.waitForTimeout(3000); // let the throttled index snapshot save
+  await dash.waitForTimeout(3000); // let startup work settle before collecting the idle heap
+  report.dashboardHeapBeforeSearchBytes = await retainedHeap(dash);
   t = performance.now();
   await dash.reload();
   await firstCard(dash);
@@ -234,6 +286,8 @@ test("search filters 5,000 items interactively", async () => {
   await run(["brutalist", "typografy", "coffee keyboard", "site42"]);
   await search.fill("");
   report.searchUiMs = timings;
+  await dash.waitForTimeout(3000);
+  report.dashboardHeapAfterSearchBytes = await retainedHeap(dash);
   // Round-trip through Playwright adds overhead; the in-engine < 30 ms bound is in lib/search/scale.test.ts.
   for (const ms of Object.values(timings)) expect(ms).toBeLessThan(500);
 });
@@ -371,4 +425,27 @@ test("saves stay fast with a storage limit set (the limit check measures the vau
   // The limit check reads the whole vault: it must not make saving feel slow.
   expect(withLimit.imageMs - noLimit.imageMs).toBeLessThan(250);
   expect(withLimit.quoteMs - noLimit.quoteMs).toBeLessThan(250);
+});
+
+test("Side Panel reaches the last row and returns to the newest save with bounded DOM", async () => {
+  const panel = await ctx.newPage();
+  try {
+    await panel.setViewportSize({ width: 380, height: 900 });
+    const t = performance.now();
+    await panel.goto(new URL("sidepanel.html", dashboardUrl).href);
+    await firstCard(panel);
+    report.sidePanelFirstCardMs = Math.round(performance.now() - t);
+    const main = panel.getByRole("main");
+    const first = await main.getByRole("article").first().getAttribute("data-item-id");
+    await main.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await main.locator('[data-item-id="other-3999"]').waitFor();
+    expect(await main.getByRole("article").count()).toBeLessThan(60);
+    await main.evaluate((el) => (el.scrollTop = 0));
+    await main.locator(`[data-item-id="${first}"]`).waitFor();
+    await panel.waitForTimeout(1000);
+    // CDP reports the renderer isolate, which can also host the open Dashboard.
+    report.sidePanelHeapBytes = await retainedHeap(panel);
+  } finally {
+    await panel.close();
+  }
 });

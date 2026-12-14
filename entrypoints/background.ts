@@ -4,8 +4,9 @@ import { defineBackground } from "wxt/utils/define-background";
 import { captureItem, undoCapture, type CaptureDeps } from "../lib/capture";
 import { db, requestPersistentStorage } from "../lib/db";
 import { bufferDragContext } from "../lib/dragContext";
-import { enrichItem, type EnrichDeps } from "../lib/enrich";
+import { canEnrich, enrichItem, type EnrichDeps } from "../lib/enrich";
 import { fetchLinkMetadata } from "../lib/extractors/og";
+import { pdfSource } from "../lib/extractors/pdf";
 import { POST_PAGE_PATTERNS } from "../lib/extractors/posts";
 import {
   blobToDataUrl,
@@ -116,7 +117,8 @@ async function askTab<T extends MessageType>(
  */
 async function captureAndEnrich(payload: CapturePayload): Promise<CaptureResult> {
   const result = await captureItem(payload, deps);
-  if (result.status !== "error") void enrichItem(result.item.id, enrichDeps).catch(() => {});
+  if (result.status !== "error" && canEnrich(result.item))
+    void enrichItem(result.item.id, enrichDeps).catch(() => {});
   return result;
 }
 
@@ -185,9 +187,18 @@ async function onContextMenu(info: Browser.contextMenus.OnClickData, tab?: Brows
       // No link: the classifier saves the extracted post (or the page if none was found).
       payload = { ...base, ...context };
       break;
-    case "selection":
-      payload = { ...base, text: info.selectionText };
+    case "selection": {
+      let selected = await askTab(tab, frameId, { type: "READ_PDF" });
+      // PDFium's inner frame is privileged. Its outer document can still report the MIME type.
+      if (!selected?.pdf && frameId !== 0) selected = await askTab(tab, 0, { type: "READ_PDF" });
+      payload = {
+        ...base,
+        ...pdfSource([info.frameUrl, info.pageUrl, tab?.url], tab?.title),
+        ...selected,
+        text: info.selectionText || selected?.text,
+      };
       break;
+    }
     case "page":
       payload = { ...base, ...context };
       break;

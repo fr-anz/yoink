@@ -18,6 +18,7 @@ import {
   trashItems,
   updateItem,
   VaultDB,
+  watchItems,
 } from "./db";
 import { countItems } from "./library";
 import { sha256Hex } from "./media/hash";
@@ -250,4 +251,66 @@ test("migrateLegacyVault never merges over a vault that already has items", asyn
   await target.items.add({ id: "new", type: "link" } as never);
   await migrateLegacyVault(target, legacyName);
   expect((await target.items.toArray()).map((i) => i.id)).toEqual(["new"]);
+});
+
+test("live library patches individual keys, preserves order and reloads on clear", async () => {
+  const vault = freshVault();
+  const base = {
+    type: "link" as const,
+    title: "x",
+    categoryIds: [],
+    isPinned: false,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  await vault.items.bulkAdd([
+    { ...base, id: "c" },
+    { ...base, id: "a" },
+  ]);
+  let next = Promise.withResolvers<SavedItem[]>();
+  const stop = watchItems(vault, (rows) => next.resolve(rows));
+  try {
+    const initial = await next.promise;
+    expect(initial.map((i) => i.id)).toEqual(["a", "c"]);
+    next = Promise.withResolvers();
+    await vault.transaction("rw", vault.items, async () => {
+      await vault.items.add({ ...base, id: "b" });
+      await updateItem(vault, "c", { title: "changed" }, 2);
+    });
+    const edited = await next.promise;
+    expect(edited.map((i) => i.id)).toEqual(["a", "b", "c"]);
+    expect(edited[0]).toBe(initial[0]);
+    expect(edited[2]?.title).toBe("changed");
+    expect(initial[1]?.title).toBe("x");
+    next = Promise.withResolvers();
+    await vault.items.delete("b");
+    expect((await next.promise).map((i) => i.id)).toEqual(["a", "c"]);
+    next = Promise.withResolvers();
+    await vault.items.clear();
+    expect(await next.promise).toEqual([]);
+  } finally {
+    stop();
+  }
+});
+
+test("deletion batches release each reference exactly once across shared media", async () => {
+  const vault = freshVault();
+  const { hash } = await putBlobDeduped(vault, png([1]), { refs: 104 });
+  const items = Array.from({ length: 52 }, (_, i) => ({
+    id: String(i),
+    title: "image",
+    type: "image" as const,
+    categoryIds: [],
+    isPinned: false,
+    createdAt: 1,
+    updatedAt: 1,
+    primaryMediaHash: hash,
+    thumbnailHash: hash,
+  }));
+  await vault.items.bulkAdd(items);
+  expect(await hardDeleteItems(vault, [...items.slice(1).map((i) => i.id), "1", "missing"])).toBe(
+    51,
+  );
+  expect((await vault.blobs.get(hash))?.refCount).toBe(2);
+  expect(await vault.items.count()).toBe(1);
 });

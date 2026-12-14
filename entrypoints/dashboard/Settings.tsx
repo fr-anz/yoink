@@ -18,13 +18,8 @@ import { saveFile } from "../../components/actions";
 import { formatBytes, TYPE_ICONS } from "../../components/itemMeta";
 import { Segmented } from "../../components/ui/Segmented";
 import { button, field, selectField } from "../../components/ui/styles";
-import {
-  BackupError,
-  backupFileName,
-  exportVault,
-  importVault,
-  type BackupProgress,
-} from "../../lib/backup/zip";
+import { BackupError } from "../../lib/backup/error";
+import type { BackupProgress } from "../../lib/backup/zip";
 import { syncDockCategories } from "../../lib/categories";
 import { clearVault, db, vaultStats } from "../../lib/db";
 import { TYPE_LABELS, type Notice } from "../../lib/labels";
@@ -269,6 +264,7 @@ function StorageAndData({
 
   const onExport = () =>
     run("export", async () => {
+      const { exportVault, backupFileName } = await import("../../lib/backup/zip");
       const zip = await exportVault(db, await getSettings(), { onProgress: setProgress });
       saveFile(zip, backupFileName());
       notify({ text: `Exported backup (${formatBytes(zip.size)})`, tone: "ok" });
@@ -276,6 +272,7 @@ function StorageAndData({
 
   const onImport = (file: File) =>
     run("import", async () => {
+      const { importVault } = await import("../../lib/backup/zip");
       const summary = await importVault(db, file, { onProgress: setProgress });
       const { blocklist = [], ...rest } = summary.settings;
       const current = await getSettings();

@@ -275,7 +275,10 @@ function MoreMenu({
                     ctx.notify({ text: `Couldn't copy: ${String(e)}`, tone: "error" }),
                 ),
             )}
-          {url && action("Open source", <ExternalLink size={13} />, () => openInNewTab(url))}
+          {url &&
+            action("Open source", <ExternalLink size={13} />, () =>
+              openInNewTab(url, item.quoteMeta),
+            )}
           {action(
             "Move to Trash",
             <Trash2 size={13} />,

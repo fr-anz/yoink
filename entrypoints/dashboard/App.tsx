@@ -37,6 +37,7 @@ import { button } from "../../components/ui/styles";
 import { LibraryCanvas } from "../../components/views/VirtualViews";
 import { useCapture } from "../../hooks/useCapture";
 import { EXIT_MS, usePresence } from "../../hooks/usePresence";
+import { useItems } from "../../hooks/useItems";
 import { useSearch } from "../../hooks/useSearch";
 import { useSettings } from "../../hooks/useSettings";
 import { db, emptyTrash, listCategories } from "../../lib/db";
@@ -46,7 +47,7 @@ import {
   countItems,
   emptyCounts,
   filterAndSort,
-  matchesQuery,
+  inView,
   type LibraryView,
   type SortOrder,
 } from "../../lib/library";
@@ -158,8 +159,8 @@ export function App() {
   const key = viewKey(view);
   const categories = useLiveQuery(() => listCategories(db), []) ?? NO_CATEGORIES;
   // One live read of the vault feeds the view, the sidebar counts and the search index.
-  const allItems = useLiveQuery(() => db.items.toArray(), []);
-  const rank = useSearch(allItems, query);
+  const allItems = useItems();
+  const { rank, prepareSearch } = useSearch(allItems, query);
   const counts = useMemo(() => (allItems ? countItems(allItems) : emptyCounts()), [allItems]);
   const items = useMemo(
     () => allItems && filterAndSort(allItems, { view, types, sort }, rank),
@@ -169,11 +170,10 @@ export function App() {
   const typeCounts = useMemo(() => {
     const out = Object.fromEntries(ITEM_TYPES.map((t) => [t, 0])) as Record<ItemType, number>;
     for (const item of allItems ?? []) {
-      if ((!rank || rank.has(item.id)) && matchesQuery(item, { view, types: [], sort }))
-        out[item.type]++;
+      if ((!rank || rank.has(item.id)) && inView(item, view)) out[item.type]++;
     }
     return out;
-  }, [allItems, view, rank, sort]);
+  }, [allItems, view, rank]);
   const editing = categoryModal?.category?.id;
   const previews = useMemo(
     () =>
@@ -193,7 +193,7 @@ export function App() {
   // Items that leave the view (filtered, searched, trashed) drop out of the selection.
   const selection = useMemo(() => pruneSelection(rawSelection, order), [rawSelection, order]);
   const selectedItems = useMemo(
-    () => items?.filter((i) => selection.ids.has(i.id)) ?? [],
+    () => (selection.ids.size ? (items?.filter((i) => selection.ids.has(i.id)) ?? []) : []),
     [items, selection],
   );
   const bulkVisible = page === "library" && selectedItems.length > 0;
@@ -394,6 +394,7 @@ export function App() {
         ) : (
           <>
             <TopBar
+              onSearchFocus={prepareSearch}
               title={title}
               count={items?.length}
               search={search}

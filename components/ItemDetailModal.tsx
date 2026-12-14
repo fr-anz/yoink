@@ -455,6 +455,7 @@ function DetailPanel({
     ),
     row("Size", item.imageMeta && formatBytes(item.imageMeta.sizeBytes)),
     row("Published", item.postMeta?.publishedAt && formatDate(item.postMeta.publishedAt)),
+    row("Page", item.quoteMeta?.pdf?.pageNumber?.toString()),
     row("Saved", formatDate(item.createdAt)),
     row(
       "Found on",
@@ -523,7 +524,7 @@ function DetailPanel({
             {url && (
               <button
                 type="button"
-                onClick={() => openInNewTab(openUrlFor(item))}
+                onClick={() => openInNewTab(openUrlFor(item), item.quoteMeta)}
                 className={`${button("primary", "md")} w-full`}
               >
                 <ExternalLink size={14} /> Open Source

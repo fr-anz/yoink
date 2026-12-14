@@ -318,3 +318,28 @@ test("far below the limit, only media is counted (records are not loaded)", asyn
   const result = await captureItem(quote, { ...deps, storageLimit: async () => 100 });
   expect(result).toMatchObject({ status: "saved", storageWarning: undefined });
 });
+
+test("PDF duplicates use full text and page, independently of links to the document", async () => {
+  const { deps } = setup();
+  const payload: CapturePayload = {
+    source: "contextMenu",
+    pageUrl: "https://ex.org/book.pdf#page=2",
+    text: "one two three four five six seven eight nine ten eleven",
+  };
+  expect((await captureItem(payload, deps)).status).toBe("saved");
+  expect(
+    (await captureItem({ ...payload, text: payload.text!.replace("five", "FIVE") }, deps)).status,
+  ).toBe("saved");
+  expect(
+    (await captureItem({ ...payload, pageUrl: "https://ex.org/book.pdf#page=3" }, deps)).status,
+  ).toBe("saved");
+  expect(
+    await captureItem(
+      { ...payload, text: payload.text!.replace("five", "\nfive"), targetCategoryId: "read" },
+      deps,
+    ),
+  ).toMatchObject({ status: "duplicate", item: { categoryIds: ["read"] } });
+  expect(
+    (await captureItem({ source: "dock", linkUrl: "https://ex.org/book.pdf" }, deps)).status,
+  ).toBe("saved");
+});

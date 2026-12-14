@@ -1,4 +1,4 @@
-import { storage } from "wxt/utils/storage";
+import { browser, type Browser } from "wxt/browser";
 
 import type { AppSettings } from "../types/vault";
 
@@ -47,20 +47,22 @@ export function isDomainBlocked(hostname: string, blocklist: readonly string[]):
   });
 }
 
-const settingsItem = storage.defineItem<Partial<AppSettings>>("local:settings", {
-  fallback: DEFAULT_SETTINGS,
-});
-
 export async function getSettings(): Promise<AppSettings> {
-  return normalizeSettings(await settingsItem.getValue());
+  const { settings } = await browser.storage.local.get("settings");
+  return normalizeSettings(settings as Partial<AppSettings> | undefined);
 }
 
 export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
   const next = normalizeSettings({ ...(await getSettings()), ...patch });
-  await settingsItem.setValue(next);
+  await browser.storage.local.set({ settings: next });
   return next;
 }
 
 export function watchSettings(cb: (settings: AppSettings) => void): () => void {
-  return settingsItem.watch((value) => cb(normalizeSettings(value)));
+  const changed = (changes: Record<string, Browser.storage.StorageChange>, area: string) => {
+    if (area === "local" && changes.settings)
+      cb(normalizeSettings(changes.settings.newValue as Partial<AppSettings> | undefined));
+  };
+  browser.storage.onChanged.addListener(changed);
+  return () => browser.storage.onChanged.removeListener(changed);
 }

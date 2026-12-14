@@ -19,6 +19,7 @@ interface Props {
   count: number | undefined;
   search: string;
   onSearch: (search: string) => void;
+  onSearchFocus: () => void;
   /** Results are ranked by relevance, so the sort order does not apply. */
   searching: boolean;
   /** "Show": the type filter (empty shows everything; one type at a time). */
@@ -41,6 +42,7 @@ export function TopBar({
   count,
   search,
   onSearch,
+  onSearchFocus,
   searching,
   types,
   onTypes,
@@ -89,7 +91,12 @@ export function TopBar({
               {confirmEmpty ? "Click again to empty" : "Empty Trash"}
             </button>
           ) : null}
-          <SearchInput value={search} onChange={onSearch} className="w-64 min-w-0 shrink" />
+          <SearchInput
+            onFocus={onSearchFocus}
+            value={search}
+            onChange={onSearch}
+            className="w-64 min-w-0 shrink"
+          />
           <ShowMenu
             toolbar
             types={offered}

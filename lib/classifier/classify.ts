@@ -1,5 +1,6 @@
 import { looksLikeImageUrl, matchPostPlatform, matchVideoPlatform } from "./registry";
-import { canonicalizeUrl, domainOf, parseHttpUrl } from "./url";
+import { canonicalizeUrl, domainOf, parseHttpUrl, parseSourceUrl } from "./url";
+import { pdfSource, pdfText } from "../extractors/pdf";
 import { buildTextFragmentUrl } from "../extractors/quote";
 import { videoInfoFromUrl } from "../extractors/video";
 import type { CapturePayload, ExtractedPost, ItemType, SavedItem } from "../../types/vault";
@@ -118,6 +119,26 @@ export function classify(payload: CapturePayload): Classification | undefined {
   }
 
   if (text && !link) {
+    const pdf = payload.pdf ?? pdfSource([payload.pageUrl], pageTitle)?.pdf;
+    const pdfUrl = pdf && parseSourceUrl(payload.pageUrl);
+    if (pdfUrl) {
+      pdfUrl.hash = "";
+      const passage = pdfText(text);
+      if (!passage) return undefined;
+      return {
+        ...base,
+        type: "quote",
+        title: truncate(pageTitle || fileNameFromUrl(pdfUrl) || passage),
+        url: pdfUrl.href,
+        sourcePageUrl: pdfUrl.href,
+        domain: domainOf(pdfUrl.href),
+        quoteMeta: {
+          text: passage,
+          pdf,
+          textFragmentUrl: buildTextFragmentUrl(pdfUrl.href, passage, pdf.pageNumber),
+        },
+      };
+    }
     return {
       ...base,
       type: "quote",

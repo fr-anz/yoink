@@ -7,7 +7,9 @@ import {
   type IconComponent,
 } from "./icons";
 
-import { parseHttpUrl } from "../lib/classifier/url";
+import { browser } from "wxt/browser";
+import { sendTabMessage } from "../lib/messages";
+import { parseSourceUrl } from "../lib/classifier/url";
 import type { ItemType, PostPlatform, SavedItem, VideoPlatform } from "../types/vault";
 
 export const TYPE_ICONS: Record<ItemType, IconComponent> = {
@@ -40,12 +42,35 @@ export const sourceUrl = (item: SavedItem) => item.url ?? item.sourcePageUrl;
 /** Quote deep link when available, so the source opens scrolled to the passage. */
 export const openUrlFor = (item: SavedItem) => item.quoteMeta?.textFragmentUrl ?? sourceUrl(item);
 
-/**
- * Open a saved URL in a new tab. Only http(s) is allowed: imported backups may
- * carry any string, and a `javascript:` or `data:` URL must never navigate.
- */
-export function openInNewTab(url: string | undefined) {
-  if (parseHttpUrl(url)) window.open(url, "_blank", "noopener");
+/** A fresh tab re-applies text directives even if the document is already open. */
+export function openInNewTab(url: string | undefined, quote?: SavedItem["quoteMeta"]) {
+  const target = parseSourceUrl(url);
+  if (!target) return;
+  if (!quote?.pdf && target.protocol !== "file:") {
+    window.open(target.href, "_blank", "noopener");
+    return;
+  }
+  void browser.tabs
+    .create({ url: target.href })
+    .then((tab) => {
+      const pdf = quote?.pdf;
+      if (!quote || pdf?.textOffset === undefined || !pdf.pageNumber || tab.id === undefined)
+        return;
+      const tabId = tab.id;
+      const { pageNumber, textOffset } = pdf;
+      target.hash = "";
+      // The content script loads at document_idle, then PDF.js renders pages lazily.
+      const tryHighlight = async (remaining: number) => {
+        const found = await sendTabMessage(
+          tabId,
+          { type: "HIGHLIGHT_PDF", url: target.href, pageNumber, textOffset, text: quote.text },
+          0,
+        ).catch(() => undefined);
+        if (!found?.ok && remaining > 0) setTimeout(() => void tryHighlight(remaining - 1), 250);
+      };
+      void tryHighlight(40);
+    })
+    .catch(() => {});
 }
 
 export function formatBytes(bytes: number): string {
