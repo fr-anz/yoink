@@ -21,10 +21,26 @@ export function liveContext(
   return { ...(post && { post }), ...(video && { video }) };
 }
 
+const isNode = (target: EventTarget | null | undefined): target is Node =>
+  typeof (target as Partial<Node> | null | undefined)?.nodeType === "number";
+
 function elementOf(target: EventTarget | null | undefined): Element | undefined {
-  if (target instanceof Element) return target;
-  if (target instanceof Node) return target.parentElement ?? undefined;
-  return undefined;
+  if (!isNode(target)) return undefined;
+  return target.nodeType === 1 ? (target as Element) : (target.parentElement ?? undefined);
+}
+
+/**
+ * The element a native drag really carries. Firefox fires `dragstart` on the
+ * link around a pressed image (Chrome on the image), which would save the
+ * link (often an HTML page ending in `.jpg`) instead of the image.
+ */
+export function dragSource(
+  target: EventTarget | null | undefined,
+  pressed: EventTarget | null | undefined,
+): EventTarget | null | undefined {
+  const anchor = elementOf(target)?.closest("a[href]");
+  const hit = elementOf(pressed);
+  return anchor && hit?.tagName === "IMG" && anchor.contains(hit) ? hit : target;
 }
 
 /**
@@ -42,7 +58,7 @@ export function payloadFromDragTarget(
 
   const selection = doc.getSelection();
   const text = selection?.toString().trim();
-  if (text && target instanceof Node && selection?.containsNode(target, true)) {
+  if (text && isNode(target) && selection?.containsNode(target, true)) {
     const pdf = pdfSelection(doc);
     if (pdf) return { payload: { ...page, ...pdf, text } };
     return { payload: { ...page, text, ...liveContext(el, page.pageUrl, doc) } };

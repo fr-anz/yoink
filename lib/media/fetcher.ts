@@ -110,7 +110,8 @@ async function withRefererRule<T>(url: string, referer: string, run: () => Promi
         condition: {
           urlFilter: `|${url}|`,
           resourceTypes: ["xmlhttprequest", "other"],
-          initiatorDomains: [browser.runtime.id],
+          // Chrome: the extension id. Firefox: the moz-extension UUID (runtime.id is the add-on id there).
+          initiatorDomains: [new URL(browser.runtime.getURL("/")).hostname],
         },
       },
     ],
