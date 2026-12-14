@@ -185,7 +185,7 @@ For a larger change, open an issue first so we can agree on the approach.
 
 ## Privacy
 
-yoink! only goes online to fetch the page or media you asked it to save. Nothing you collect leaves your browser unless you export a backup. There are no accounts, analytics or servers.
+yoink! only goes online to fetch the page or media you asked it to save. Nothing you collect leaves your browser unless you export a backup. There are no accounts, analytics or servers. Read the full [privacy policy](PRIVACY.md).
 
 ## License
 
